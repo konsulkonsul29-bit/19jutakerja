@@ -37,6 +37,7 @@ export const SEED_WORKERS: Worker[] = [
 ]
 
 const rp = (n: number) => 'Rp' + n.toLocaleString('id-ID')
+const TURNSTILE_SITE_KEY = '0x4AAAAAAGmBQKe8T-hUJadU'
 const MIN_PRICE: Record<string, number> = { 'Online & Digital': 25000, 'Antre & Titip': 25000 }
 
 export default function App() {
@@ -51,6 +52,7 @@ export default function App() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [authMsg, setAuthMsg] = useState('')
+  const [captchaToken, setCaptchaToken] = useState('')
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('Semua')
   const [sort, setSort] = useState('Rekomendasi')
@@ -77,6 +79,13 @@ export default function App() {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setUserEmail(s?.user.email ?? ''))
     return () => sub.subscription.unsubscribe()
   }, [])
+
+  useEffect(() => {
+    if (tab !== 'akun') return
+    const w = window as unknown as { turnstile?: { render: (el: string, opts: Record<string, unknown>) => void; reset: () => void } }
+    const render = () => { const el = document.getElementById('turnstile-box'); if (el && w.turnstile && !el.hasChildNodes()) w.turnstile.render('#turnstile-box', { sitekey: TURNSTILE_SITE_KEY, callback: (t: string) => setCaptchaToken(t), 'expired-callback': () => setCaptchaToken('') }) }
+    render(); const t = setInterval(render, 500); return () => clearInterval(t)
+  }, [tab])
 
   // Load shared data on mount and whenever login state changes (bids/messages
   // are only readable by authenticated users, so re-load after login).
@@ -108,15 +117,17 @@ export default function App() {
 
   async function handleAuth(mode: 'login' | 'register') {
     if (!supabase) { setAuthMsg('Supabase belum dikonfigurasi. Isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di Vercel.'); return }
+    if (!captchaToken) { setAuthMsg('Selesaikan captcha dulu ya.'); return }
     setAuthMsg('Memproses, tunggu sebentar ya…')
     try {
       const { data, error } = mode === 'login'
-        ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({ email, password })
+        ? await supabase.auth.signInWithPassword({ email, password, options: { captchaToken } })
+        : await supabase.auth.signUp({ email, password, options: { captchaToken } })
       if (error) setAuthMsg('Gagal: ' + error.message)
       else if (mode === 'login') setAuthMsg('Berhasil masuk.')
       else if (data.session) setAuthMsg('Akun dibuat dan langsung masuk.')
       else setAuthMsg('Akun dibuat. Cek email kamu buat konfirmasi, abis itu masuk lagi di sini.')
+      setCaptchaToken(''); (window as unknown as { turnstile?: { reset: () => void } }).turnstile?.reset()
     } catch (e) {
       setAuthMsg('Gagal, coba lagi ya. ' + (e instanceof Error ? e.message : ''))
     }
@@ -368,6 +379,7 @@ export default function App() {
         <section className="card"><h2>Masuk / Daftar</h2><p className="muted">Login dengan Supabase Auth (email + password).</p>
           <label>Email</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} />
           <label>Password</label><input type="password" value={password} onChange={e => setPassword(e.target.value)} />
+          <div id="turnstile-box" style={{ margin: '12px 0' }}></div>
           <button onClick={() => handleAuth('login')}>Masuk</button>{' '}
           <button className="secondary" onClick={() => handleAuth('register')}>Daftar</button>
           {authMsg && <p>{authMsg}</p>}
