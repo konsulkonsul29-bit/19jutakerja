@@ -55,3 +55,9 @@ nav.bottom button { white-space: nowrap; padding: 9px 10px; }
   nav.bottom { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
   .card, .gig { padding: 13px; }
 }
+
+.header-action{background:#fff;color:var(--green-dark);border:2px solid var(--green)}
+.logout-action{background:#fff;color:#b42318;border:2px solid #b42318}
+
+.notice{display:flex;align-items:center;gap:16px;justify-content:space-between}
+.notice-close{background:#fff;color:#7a5200;border:2px solid #d9a400;flex-shrink:0}
