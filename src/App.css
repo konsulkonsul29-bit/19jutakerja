@@ -61,3 +61,8 @@ nav.bottom button { white-space: nowrap; padding: 9px 10px; }
 
 .notice{display:flex;align-items:center;gap:16px;justify-content:space-between}
 .notice-close{background:#fff;color:#7a5200;border:2px solid #d9a400;flex-shrink:0}
+
+.notice{position:fixed;left:12px;right:12px;bottom:76px;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.gig,.card{overflow-wrap:anywhere}
+button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:640px){nav.bottom button{font-size:12px;padding:8px 7px}.logo small{display:none}}

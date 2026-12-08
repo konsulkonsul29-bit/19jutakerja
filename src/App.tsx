@@ -126,8 +126,8 @@ export default function App() {
     supabase.from('messages').select('*').order('created_at', { ascending: true }).then(({ data }) => { if (data) setMessages(data as ChatMsg[]) })
   }, [userEmail])
 
-  const profileLabel = (email: string) => { const p = profiles.find(x => x.email === email); return p ? `@${p.username} · 19K-${String(p.user_no).padStart(6, '0')}` : email }
-  const notifications = [...bids.filter(b => myGigIds.includes(b.gig_id)).map(b => `Penawaran masuk ${rp(b.amount)} dari ${profileLabel(b.bidder)}`), ...bids.filter(b => b.bidder === userEmail && b.status === 'accepted').map(b => `Penawaran kamu diterima untuk kerjaan ${gigs.find(g => g.id === b.gig_id)?.title ?? ''}`), ...messages.filter(m => m.sender !== userEmail).map(m => `Chat baru dari ${profileLabel(m.sender)}: ${m.body.slice(0, 60)}`)]
+  const profileLabel = (email: string) => { const p = profiles.find(x => x.email === email); return p ? `@${p.username} · 19K-${String(p.user_no).padStart(6, '0')}` : '@'+email.split('@')[0] }
+  const notifications = [...bids.filter(b => myGigIds.includes(b.gig_id)).map(b => `Penawaran masuk ${rp(b.amount)} dari ${profileLabel(b.bidder)}`), ...bids.filter(b => b.bidder === userEmail && b.status === 'accepted').map(b => `Penawaran kamu diterima untuk kerjaan ${gigs.find(g => g.id === b.gig_id)?.title ?? ''}`), ...messages.filter(m => m.sender !== userEmail).map(m => `Chat baru ${gigs.find(g=>g.id===m.gig_id)?.title ?? ''} dari ${profileLabel(m.sender)}: ${m.body.slice(0, 60)}`), ...callRequests.map(c=>`Undangan Panggil ${c.title} · ${c.status} · ${profileLabel(c.client_email)} ke ${profileLabel(c.worker_email)}`)]
   const myProfile = profiles.find(p => p.email === userEmail)
   const myGigs = gigs.filter(g => myGigIds.includes(g.id) || (!!userEmail && g.poster_email === userEmail))
 
@@ -169,14 +169,14 @@ export default function App() {
   async function logout() {
     await supabase?.auth.signOut()
     setUserEmail(''); setNotice('Sudah keluar. Sampai jumpa!'); setTab('beranda'); setBids([]); setMessages([]); setMyGigIds([]); setBalance(0)
-    setPassword(''); setAuthMsg(''); setBidForm({}); setSearch(''); setSkillFilter(''); setPanggilMsg(''); setManualPayMsg(''); setProofPreview(''); setProofName(''); setProofFile(null); setCreatedPayment(null); setAdminPayments([]); setAdminMsg(''); setChatGig(null); setChatText(''); setConfirmBid(null); setSelectedBidId('')
+    setPassword(''); setAuthMsg(''); setBidForm({}); setSearch(''); setSkillFilter(''); setPanggilMsg(''); setManualPayMsg(''); setProofPreview(''); setProofName(''); setProofFile(null); setCreatedPayment(null); setAdminPayments([]); setAdminMsg(''); setChatGig(null); setChatText(''); setConfirmBid(null); setSelectedBidId(''); setEmail(''); setCallForm({worker:'',title:'',budget:'',message:''}); setWithdrawAmount(''); setWithdrawDest(''); setWalletData(null); setCallRequests([]); setUsername(''); setDisplayName('')
   }
 
   async function postGig(e: React.FormEvent) {
     e.preventDefault()
     const budget = Number(newGig.budget)
     const min = MIN_PRICE[newGig.category] ?? 20000
-    if (budget < min) { setNotice(`Budget minimal ${rp(min)} untuk kategori ini.`); return }
+    if(!newGig.title.trim()||!newGig.description.trim()){setNotice('Judul dan deskripsi wajib diisi.');return} if(newGig.deadline && newGig.deadline < new Date().toISOString().slice(0,10)){setNotice('Batas waktu tidak boleh lewat.');return} if (budget < min) { setNotice(`Budget minimal ${rp(min)} untuk kategori ini.`); return }
     const gig: Gig = { id: 'g' + Date.now(), title: newGig.title, category: newGig.category, budget, city: newGig.city || 'Remote', location_type: newGig.location_type, gig_type: newGig.gig_type, spots: Number(newGig.spots) || 1, filled: 0, deadline: newGig.deadline || '2026-12-31', description: newGig.description, is_business: newGig.is_business, business_name: newGig.business_name, poster_email: userEmail, created_at: new Date().toISOString().slice(0, 10) }
     if (supabase) {
       const { error } = await supabase.from('gigs').insert(gig)
@@ -212,7 +212,7 @@ export default function App() {
     setBids(bids.map(b => b.id === bid.id ? { ...b, status: 'accepted' } : b))
     setConfirmBid(null)
     alert('Penawaran diterima. Lanjut ke tab Bayar, admin kirim QRIS dan cek dana masuk sebelum Jagoan mulai kerja.')
-    setTab('bayar')
+    setSelectedBidId(bid.id); setTab('bayar')
   }
 
   async function sendChat() {
@@ -258,7 +258,7 @@ export default function App() {
     setManualPayMsg('Mode demo, pembayaran tidak tercatat.')
   }
   async function saveJagoan(){if(!supabase)return;const {error}=await supabase.rpc('upsert_jagoan_profile',{p_headline:jagoanForm.headline,p_skills:jagoanForm.skills,p_rate:Number(jagoanForm.rate),p_city:jagoanForm.city});setNotice(error?'Gagal simpan profil Jagoan: '+error.message:'Profil Jagoan tersimpan dan muncul di Panggil.')}
-  async function sendCall(){if(!supabase)return;const {error}=await supabase.rpc('create_call_request',{p_worker:callForm.worker,p_title:callForm.title,p_budget:Number(callForm.budget),p_message:callForm.message});setPanggilMsg(error?'Gagal panggil: '+error.message:'Undangan terkirim. Tunggu Jagoan menerima.')}
+  async function sendCall(){if(!supabase)return;const {error}=await supabase.rpc('create_call_request',{p_worker:callForm.worker,p_title:callForm.title,p_budget:Number(callForm.budget),p_message:callForm.message});if(error)setPanggilMsg('Gagal panggil: '+error.message);else{setPanggilMsg('Undangan terkirim. Tunggu Jagoan menerima.');setCallForm({worker:'',title:'',budget:'',message:''})}}
   async function updateCall(id:string,status:string){if(!supabase)return;const {error}=await supabase.rpc('update_call_request',{p_id:id,p_status:status});if(error)setNotice(error.message);else setCallRequests(callRequests.map(c=>c.id===id?{...c,status}:c))}
   async function loadAdmin() {
     if (!supabase) return
@@ -295,18 +295,18 @@ export default function App() {
           <img className="logo-img" src="/logo.png" alt="19JutaKerja" />
           <span><small>19 Juta Lapangan Kerja di Sini</small></span>
         </button>
-        <div>{userEmail && <><button className="header-action" onClick={() => setTab('akun')}>Akun Saya</button> <button className="header-action" onClick={() => setTab('notif')}>Notifikasi ({notifications.filter(n=>!readNotifs.includes(n)).length})</button></>} {userEmail ? <><span className="muted">{userEmail}</span> <button className="logout-action" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
+        <div>{userEmail && <><button className="header-action" onClick={() => setTab('akun')}>Akun Saya</button> <button className="header-action" onClick={() => setTab('notif')}>Notifikasi ({notifications.filter(n=>!readNotifs.includes(n)).length})</button></>} {userEmail ? <><span className="muted">{profileLabel(userEmail)}</span> <button className="logout-action" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
       </header>
       {notice && <div className="notice" role="status">{notice} <button className="notice-close" onClick={() => setNotice('')}>Tutup</button></div>}
       {tab === 'beranda' && (
         <section>
           <div className="card"><h2>Beranda</h2><p className="muted">Aman &amp; nyaman buat explore dulu. Cari kerjaan, ajukan penawaran, chat, dan dana ditahan sampai kerja selesai.</p>
             <div className="toolbar">
-              <input placeholder="Cari kerjaan, keahlian, atau kota" value={search} onChange={e => setSearch(e.target.value)} />
-              <select value={category} onChange={e => setCategory(e.target.value)}>{CATEGORIES.map(c => <option key={c}>{c}</option>)}</select>
-              <select value={sort} onChange={e => setSort(e.target.value)}>{['Rekomendasi', 'Terbaru', 'Bayaran tertinggi', 'Deadline terdekat'].map(s => <option key={s}>{s}</option>)}</select>
-              <select value={gigType} onChange={e => setGigType(e.target.value)}>{['Semua', 'Single', 'Multi Spot'].map(s => <option key={s}>{s}</option>)}</select>
-              <select value={locType} onChange={e => setLocType(e.target.value)}>{['Semua', 'Remote', 'Di lokasi'].map(s => <option key={s}>{s}</option>)}</select>
+              <input aria-label="Cari kerjaan" placeholder="Cari kerjaan / kota" value={search} onChange={e => setSearch(e.target.value)} />
+              <select aria-label="category" value={category} onChange={e => setCategory(e.target.value)}>{CATEGORIES.map(c => <option key={c}>{c}</option>)}</select>
+              <select aria-label="sort" value={sort} onChange={e => setSort(e.target.value)}>{['Rekomendasi', 'Terbaru', 'Bayaran tertinggi', 'Deadline terdekat'].map(s => <option key={s}>{s}</option>)}</select>
+              <select aria-label="gigType" value={gigType} onChange={e => setGigType(e.target.value)}>{['Semua', 'Single', 'Multi Spot'].map(s => <option key={s}>{s}</option>)}</select>
+              <select aria-label="locType" value={locType} onChange={e => setLocType(e.target.value)}>{['Semua', 'Remote', 'Di lokasi'].map(s => <option key={s}>{s}</option>)}</select>
             </div>
           </div>
           <div className="grid">{filtered.map(g => (
@@ -358,7 +358,7 @@ export default function App() {
 
       {tab === 'panggil' && (
         <section>
-          <div className="card"><h2>Panggil Jagoan</h2><p className="muted">Profil asli pengguna muncul di atas. Contoh profil ada di bawah selama testing.</p>
+          <div className="card"><h2>Panggil Jagoan</h2><p className="muted">Profil asli pengguna muncul di atas. Mau muncul di sini? Isi Profil Jagoan di Akun Saya. Contoh profil ada di bawah selama testing.</p>
             <input placeholder="Cari skill, misal Fotografi" value={skillFilter} onChange={e => setSkillFilter(e.target.value)} />
             {panggilMsg && <p className="manual-success">{panggilMsg}{!userEmail && <> <button className="secondary" onClick={() => setTab('akun')}>Masuk / Daftar</button></>}</p>}</div>
           {callForm.worker && <div className="card"><h3>Panggil {profileLabel(callForm.worker)}</h3><label>Judul kerjaan</label><input value={callForm.title} onChange={e=>setCallForm({...callForm,title:e.target.value})}/><label>Budget (Rp)</label><input type="number" value={callForm.budget} onChange={e=>setCallForm({...callForm,budget:e.target.value})}/><label>Pesan</label><textarea value={callForm.message} onChange={e=>setCallForm({...callForm,message:e.target.value})}/><button onClick={sendCall}>Kirim Undangan</button></div>}
@@ -379,12 +379,12 @@ export default function App() {
           <label>Pilih kerjaan</label>
           <select value={chatGig?.id ?? ''} onChange={e => setChatGig(gigs.find(g => g.id === e.target.value) ?? null)}>
             <option value="">— Pilih kerjaan buat chat —</option>
-            {gigs.map(g => <option key={g.id} value={g.id}>{g.title}</option>)}
+            {gigs.filter(g=>myGigIds.includes(g.id)||bids.some(b=>b.gig_id===g.id&&b.bidder===userEmail)).map(g => <option key={g.id} value={g.id}>{g.title}</option>)}
           </select>
           {chatGig ? <p><b>{chatGig.title}</b></p> : <p className="muted">Pilih kerjaan di atas, atau di Beranda lalu tekan Chat.</p>}
           {messages.filter(m => m.gig_id === chatGig?.id).map(m => <div className="chat-msg" key={m.id}><b>{profileLabel(m.sender)}:</b> {m.body}</div>)}
-          <input placeholder="Tulis pesan…" value={chatText} onChange={e => setChatText(e.target.value)} />
-          <button onClick={sendChat}>Kirim</button>
+          <input disabled={!chatGig} placeholder="Tulis pesan…" value={chatText} onChange={e => setChatText(e.target.value)} />
+          <button disabled={!chatGig||!chatText.trim()} onClick={sendChat}>Kirim</button>
         </section>
       )}
 
@@ -392,7 +392,7 @@ export default function App() {
         <section className="card"><h2>Kerjaan Saya</h2>
           <p className="muted">Kerjaan yang kamu pasang: {myGigs.length} · Penawaran masuk: {bids.filter(b => myGigIds.includes(b.gig_id)).length}</p>
           {myGigs.map(g => <div key={g.id} className="gig"><h3>{g.title}</h3><p className="price">{rp(g.budget)}</p><p className="muted">{g.city} · {g.gig_type} {g.gig_type === 'Multi Spot' ? `${g.filled}/${g.spots} spot` : ''}</p></div>)}
-          {myGigs.length === 0 && <p className="muted">Belum ada kerjaan yang kamu pasang. Pasang kerjaan di tab Pasang Kerjaan.</p>}
+          <h3>Kerjaan yang Kamu Ambil</h3>{gigs.filter(g=>bids.some(b=>b.gig_id===g.id&&b.bidder===userEmail)).map(g=><div key={g.id} className="gig"><h3>{g.title}</h3><p className="muted">{bids.find(b=>b.gig_id===g.id&&b.bidder===userEmail)?.status}</p></div>)}{myGigs.length === 0 && <p className="muted">Belum ada kerjaan yang kamu pasang. Pasang kerjaan di tab Pasang Kerjaan.</p>}
           <h3>Dashboard Bisnis</h3><p className="muted">Kerjaan bisnis kamu: {myGigs.filter(g => g.is_business).length} · Total budget bisnis kamu: {rp(myGigs.filter(g => g.is_business).reduce((s, g) => s + g.budget * g.spots, 0))}</p>
         </section>
       ))}
@@ -407,7 +407,7 @@ export default function App() {
           <label>Jumlah (Rp)</label><input type="number" value={withdrawAmount} onChange={e => setWithdrawAmount(e.target.value)} />
           <label>Nomor / rekening tujuan</label><input value={withdrawDest} onChange={e=>setWithdrawDest(e.target.value)}/><label>Metode</label><select value={withdrawMethod} onChange={e => setWithdrawMethod(e.target.value)}>{['DANA', 'GoPay', 'OVO', 'Bank'].map(m => <option key={m}>{m}</option>)}</select>
           <button onClick={withdraw}>Tarik Dana</button>
-          {withdrawMsg && <p>{withdrawMsg}</p>}<h3>Riwayat Saldo</h3>{(walletData?.ledger ?? []).map((x:any,i:number)=><p key={i}>{x.reason}: {rp(x.amount)}</p>)}<h3>Riwayat Tarik Dana</h3>{(walletData?.withdrawals ?? []).map((x:any,i:number)=><p key={i}>{rp(x.amount)} via {x.method} · {x.status}</p>)}
+          {withdrawMsg && <p>{withdrawMsg}</p>}<h3>Riwayat Saldo</h3>{!(walletData?.ledger?.length)&&<p className="muted">Belum ada mutasi saldo.</p>}{(walletData?.ledger ?? []).map((x:any,i:number)=><p key={i}>{x.reason}: {rp(x.amount)}</p>)}<h3>Riwayat Tarik Dana</h3>{!(walletData?.withdrawals?.length)&&<p className="muted">Belum ada tarik dana.</p>}{(walletData?.withdrawals ?? []).map((x:any,i:number)=><p key={i}>{rp(x.amount)} via {x.method} · {x.status}</p>)}
         </section>
       ))}
 
@@ -432,7 +432,7 @@ export default function App() {
             <label>Juragan (otomatis dari akun kamu)</label>
             <input readOnly value={userEmail} />
             <label>Jagoan (otomatis dari penawaran)</label>
-            <input readOnly value={selectedBid?.bidder ?? ''} />
+            <input readOnly value={selectedBid ? profileLabel(selectedBid.bidder) : ''} />
             <label>Judul kerjaan (otomatis)</label>
             <input readOnly value={selectedGig?.title ?? ''} />
             <label>Nominal kerjaan (otomatis dari penawaran)</label>
