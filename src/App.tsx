@@ -9,7 +9,7 @@ type Gig = {
   id: string; title: string; category: string; budget: number; city: string;
   location_type: 'Remote' | 'Di lokasi'; gig_type: 'Single' | 'Multi Spot';
   spots: number; filled: number; deadline: string; description: string;
-  is_business?: boolean; business_name?: string; created_at: string;
+  is_business?: boolean; business_name?: string; poster_email?: string; created_at: string;
 }
 type Bid = { id: string; gig_id: string; bidder: string; amount: number; message: string }
 type Worker = { id: string; name: string; headline: string; skills: string[]; rate: number; rating: number; completed: number; portfolio: string }
@@ -45,7 +45,6 @@ export default function App() {
   const [workers, setWorkers] = useState<Worker[]>(SEED_WORKERS)
   const [bids, setBids] = useState<Bid[]>([])
   const [messages, setMessages] = useState<ChatMsg[]>([])
-  const [myGigs, setMyGigs] = useState<Gig[]>([])
   const [balance, setBalance] = useState(0)
   const [userEmail, setUserEmail] = useState('')
   const [email, setEmail] = useState('')
@@ -73,12 +72,22 @@ export default function App() {
 
   useEffect(() => {
     if (!supabase) return
-    supabase.from('gigs').select('*').order('created_at', { ascending: false }).then(({ data }) => { if (data?.length) setGigs(data as Gig[]) })
-    supabase.from('worker_profiles').select('*').then(({ data }) => { if (data?.length) setWorkers(data as Worker[]) })
     supabase.auth.getSession().then(({ data }) => setUserEmail(data.session?.user.email ?? ''))
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setUserEmail(s?.user.email ?? ''))
     return () => sub.subscription.unsubscribe()
   }, [])
+
+  // Load shared data on mount and whenever login state changes (bids/messages
+  // are only readable by authenticated users, so re-load after login).
+  useEffect(() => {
+    if (!supabase) return
+    supabase.from('gigs').select('*').order('created_at', { ascending: false }).then(({ data }) => { if (data?.length) setGigs(data as Gig[]) })
+    supabase.from('worker_profiles').select('*').then(({ data }) => { if (data?.length) setWorkers(data as Worker[]) })
+    supabase.from('bids').select('*').order('created_at', { ascending: true }).then(({ data }) => { if (data) setBids(data as Bid[]) })
+    supabase.from('messages').select('*').order('created_at', { ascending: true }).then(({ data }) => { if (data) setMessages(data as ChatMsg[]) })
+  }, [userEmail])
+
+  const myGigs = gigs.filter(g => !!userEmail && g.poster_email === userEmail)
 
   const filtered = useMemo(() => {
     let list = gigs.filter(g =>
@@ -117,9 +126,12 @@ export default function App() {
     const budget = Number(newGig.budget)
     const min = MIN_PRICE[newGig.category] ?? 20000
     if (budget < min) { alert(`Budget minimal ${rp(min)} untuk kategori ini.`); return }
-    const gig: Gig = { id: 'g' + Date.now(), title: newGig.title, category: newGig.category, budget, city: newGig.city || 'Remote', location_type: newGig.location_type, gig_type: newGig.gig_type, spots: Number(newGig.spots) || 1, filled: 0, deadline: newGig.deadline || '2026-12-31', description: newGig.description, is_business: newGig.is_business, business_name: newGig.business_name, created_at: new Date().toISOString().slice(0, 10) }
-    setGigs([gig, ...gigs]); setMyGigs([gig, ...myGigs])
-    if (supabase) await supabase.from('gigs').insert(gig)
+    const gig: Gig = { id: 'g' + Date.now(), title: newGig.title, category: newGig.category, budget, city: newGig.city || 'Remote', location_type: newGig.location_type, gig_type: newGig.gig_type, spots: Number(newGig.spots) || 1, filled: 0, deadline: newGig.deadline || '2026-12-31', description: newGig.description, is_business: newGig.is_business, business_name: newGig.business_name, poster_email: userEmail, created_at: new Date().toISOString().slice(0, 10) }
+    if (supabase) {
+      const { error } = await supabase.from('gigs').insert(gig)
+      if (error) { alert('Gagal simpan gig: ' + error.message); return }
+    }
+    setGigs([gig, ...gigs])
     setTab('beranda')
   }
 
@@ -129,8 +141,11 @@ export default function App() {
     const min = MIN_PRICE[gig.category] ?? 20000
     if (!amount || amount < min) { alert(`Bid minimal ${rp(min)}.`); return }
     const bid: Bid = { id: 'b' + Date.now(), gig_id: gig.id, bidder: userEmail || 'Kamu', amount, message: f.message }
+    if (supabase) {
+      const { error } = await supabase.from('bids').insert(bid)
+      if (error) { alert('Gagal simpan bid: ' + error.message); return }
+    }
     setBids([...bids, bid])
-    if (supabase) await supabase.from('bids').insert(bid)
     alert('Bid terkirim.')
   }
 
@@ -142,11 +157,14 @@ export default function App() {
     alert(`Bid diterima. Dana ditahan (escrow, simulasi). Pekerja menerima ${rp(net)} setelah selesai (fee 15%: ${rp(fee)}).`)
   }
 
-  function sendChat() {
+  async function sendChat() {
     if (!chatGig || !chatText.trim()) return
     const m: ChatMsg = { id: 'm' + Date.now(), gig_id: chatGig.id, sender: userEmail || 'Kamu', body: chatText, created_at: new Date().toISOString() }
+    if (supabase) {
+      const { error } = await supabase.from('messages').insert(m)
+      if (error) { alert('Gagal kirim chat: ' + error.message); return }
+    }
     setMessages([...messages, m]); setChatText('')
-    if (supabase) supabase.from('messages').insert(m)
   }
 
   function onProofChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -271,7 +289,12 @@ export default function App() {
 
       {tab === 'chat' && (
         <section className="card"><h2>Chat</h2>
-          {chatGig ? <p><b>{chatGig.title}</b></p> : <p className="muted">Pilih gig di Beranda lalu tekan Chat.</p>}
+          <label>Pilih gig</label>
+          <select value={chatGig?.id ?? ''} onChange={e => setChatGig(gigs.find(g => g.id === e.target.value) ?? null)}>
+            <option value="">— Pilih gig buat chat —</option>
+            {gigs.map(g => <option key={g.id} value={g.id}>{g.title}</option>)}
+          </select>
+          {chatGig ? <p><b>{chatGig.title}</b></p> : <p className="muted">Pilih gig di atas, atau di Beranda lalu tekan Chat.</p>}
           {messages.filter(m => m.gig_id === chatGig?.id).map(m => <div className="chat-msg" key={m.id}><b>{m.sender}:</b> {m.body}</div>)}
           <input placeholder="Tulis pesan…" value={chatText} onChange={e => setChatText(e.target.value)} />
           <button onClick={sendChat}>Kirim</button>
@@ -282,7 +305,7 @@ export default function App() {
         <section className="card"><h2>Gig Saya</h2>
           <p className="muted">Gig yang kamu pasang: {myGigs.length} · Bid masuk: {bids.length}</p>
           {myGigs.map(g => <div key={g.id} className="gig"><h3>{g.title}</h3><p className="price">{rp(g.budget)}</p><p className="muted">{g.city} · {g.gig_type} {g.gig_type === 'Multi Spot' ? `${g.filled}/${g.spots} spot` : ''}</p></div>)}
-          {myGigs.length === 0 && <p className="muted">Belum ada gig yang kamu pasang di sesi ini. Pasang gig di tab Pasang Gig.</p>}
+          {myGigs.length === 0 && <p className="muted">Belum ada gig yang kamu pasang. Pasang gig di tab Pasang Gig.</p>}
           <h3>Dashboard Bisnis</h3><p className="muted">Gig bisnis: {gigs.filter(g => g.is_business).length} · Total budget bisnis: {rp(gigs.filter(g => g.is_business).reduce((s, g) => s + g.budget * g.spots, 0))}</p>
         </section>
       ))}
