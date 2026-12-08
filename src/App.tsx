@@ -67,7 +67,7 @@ export default function App() {
   const [withdrawMsg, setWithdrawMsg] = useState('')
   const [newGig, setNewGig] = useState({ title: '', category: 'Online & Digital', budget: '', city: '', location_type: 'Remote' as 'Remote' | 'Di lokasi', gig_type: 'Single' as 'Single' | 'Multi Spot', spots: '1', deadline: '', description: '', is_business: false, business_name: '' })
   const [bidForm, setBidForm] = useState<Record<string, { amount: string; message: string }>>({})
-  const [manualPay, setManualPay] = useState({ juragan: '', jagoan: '', judul: '', nominal: '' })
+  const [selectedBidId, setSelectedBidId] = useState('')
   const [proofPreview, setProofPreview] = useState('')
   const [proofName, setProofName] = useState('')
   const [manualPayMsg, setManualPayMsg] = useState('')
@@ -100,6 +100,9 @@ export default function App() {
 
   const myGigs = gigs.filter(g => myGigIds.includes(g.id) || (!!userEmail && g.poster_email === userEmail))
 
+  const payableBids = bids.filter(b => myGigIds.includes(b.gig_id))
+  const selectedBid = payableBids.find(b => b.id === selectedBidId) ?? payableBids[0]
+  const selectedGig = selectedBid ? gigs.find(g => g.id === selectedBid.gig_id) : undefined
   const filtered = useMemo(() => {
     let list = gigs.filter(g =>
       (category === 'Semua' || g.category === category) &&
@@ -189,16 +192,18 @@ export default function App() {
     reader.readAsDataURL(file)
   }
 
-  function submitManualPayment(e: React.FormEvent) {
+  async function submitManualPayment(e: React.FormEvent) {
     e.preventDefault()
-    const nominal = Math.round(Number(manualPay.nominal))
-    if (!manualPay.juragan.trim() || !manualPay.jagoan.trim() || !manualPay.judul.trim() || !nominal || nominal <= 0) {
-      setManualPayMsg('Isi dulu nama Juragan, nama Jagoan, judul gig, sama nominalnya ya.')
-      return
-    }
+    if (!userEmail) { setManualPayMsg('Masuk dulu ya sebagai Juragan.'); return }
+    if (!selectedBid || !selectedGig) { setManualPayMsg('Belum ada bid masuk di gig kamu. Bayar manual cuma bisa buat gig kamu yang sudah ada bid-nya.'); return }
+    const nominal = selectedBid.amount
     const fee = Math.round(nominal * FEE)
     const net = nominal - fee
-    setManualPayMsg(`Makasih, konfirmasi pembayaran manualnya udah tercatat di halaman ini. Nominal ${rp(nominal)}, fee 15% ${rp(fee)}, Jagoan terima ${rp(net)} setelah gig selesai. Kirim bukti bayar aslinya ke admin lewat chat ya, biar admin bisa cek uangnya masuk dan konfirmasi dana ditahan. Jagoan mulai kerja setelah admin konfirmasi.`)
+    if (supabase) {
+      const { error } = await supabase.from('manual_payments').insert({ id: 'mp' + Date.now(), gig_id: selectedGig.id, bid_id: selectedBid.id, juragan_email: userEmail, jagoan_email: selectedBid.bidder, nominal, fee, net, status: 'pending_admin' })
+      if (error) { setManualPayMsg('Gagal simpan konfirmasi: ' + error.message); return }
+    }
+    setManualPayMsg(`Konfirmasi pembayaran manual tercatat di server. Gig ${selectedGig.title}, nominal ${rp(nominal)}, fee 15% ${rp(fee)}, Jagoan terima ${rp(net)} setelah gig selesai. Kirim bukti bayar aslinya ke admin lewat chat ya, admin cek uang masuk dulu sebelum Jagoan mulai kerja.`)
   }
 
   function withdraw() {
@@ -348,20 +353,25 @@ export default function App() {
             <li>Admin cek uang masuk dan konfirmasi dana ditahan, Jagoan mulai kerja.</li>
             <li>Selesai, admin transfer 85% ke Jagoan, 15% fee platform.</li>
           </ol>
+          {!userEmail ? <><p className="muted">Masuk dulu sebagai Juragan buat bayar gig kamu.</p><button onClick={() => setTab('akun')}>Masuk / Daftar</button></> : payableBids.length === 0 ? <p className="muted">Belum ada bid masuk di gig kamu. Pembayaran manual cuma bisa dipilih dari bid asli di gig kamu, nggak bisa isi nama/nominal manual.</p> : (
           <form onSubmit={submitManualPayment}>
-            <label>Nama Juragan</label>
-            <input required value={manualPay.juragan} onChange={e => setManualPay({ ...manualPay, juragan: e.target.value })} placeholder="Nama kamu sebagai Juragan" />
-            <label>Nama Jagoan</label>
-            <input required value={manualPay.jagoan} onChange={e => setManualPay({ ...manualPay, jagoan: e.target.value })} placeholder="Nama Jagoan yang ngerjain" />
-            <label>Judul gig</label>
-            <input required value={manualPay.judul} onChange={e => setManualPay({ ...manualPay, judul: e.target.value })} placeholder="Contoh: Antrein tiket konser di GBK" />
-            <label>Nominal gig (Rp)</label>
-            <input required type="number" min={1} step={1} value={manualPay.nominal} onChange={e => setManualPay({ ...manualPay, nominal: e.target.value })} placeholder="Contoh: 100000" />
-            {Math.round(Number(manualPay.nominal)) > 0 && (
+            <label>Pilih bid yang mau dibayar</label>
+            <select value={selectedBid?.id ?? ''} onChange={e => setSelectedBidId(e.target.value)}>
+              {payableBids.map(b => { const g = gigs.find(x => x.id === b.gig_id); return <option key={b.id} value={b.id}>{g?.title} — {b.bidder} — {rp(b.amount)}</option> })}
+            </select>
+            <label>Juragan (otomatis dari akun kamu)</label>
+            <input readOnly value={userEmail} />
+            <label>Jagoan (otomatis dari bid)</label>
+            <input readOnly value={selectedBid?.bidder ?? ''} />
+            <label>Judul gig (otomatis)</label>
+            <input readOnly value={selectedGig?.title ?? ''} />
+            <label>Nominal gig (otomatis dari bid)</label>
+            <input readOnly type="number" value={selectedBid?.amount ?? ''} />
+            {selectedBid && (
               <div className="fee-box">
-                <p>Nominal gig: <b>{rp(Math.round(Number(manualPay.nominal)))}</b></p>
-                <p>Fee platform 15%: {rp(Math.round(Math.round(Number(manualPay.nominal)) * FEE))}</p>
-                <p>Jagoan terima 85%: <b className="price">{rp(Math.round(Number(manualPay.nominal)) - Math.round(Math.round(Number(manualPay.nominal)) * FEE))}</b></p>
+                <p>Nominal gig: <b>{rp(selectedBid.amount)}</b></p>
+                <p>Fee platform 15%: {rp(Math.round(selectedBid.amount * FEE))}</p>
+                <p>Jagoan terima 85%: <b className="price">{rp(selectedBid.amount - Math.round(selectedBid.amount * FEE))}</b></p>
               </div>
             )}
             <label>Upload bukti bayar</label>
@@ -369,7 +379,7 @@ export default function App() {
             {proofName && <p className="muted">Bukti: {proofName}</p>}
             {proofPreview && <img className="proof-preview" src={proofPreview} alt="Preview bukti bayar" />}
             <button type="submit">Kirim Konfirmasi Pembayaran</button>
-          </form>
+          </form>)}
           {manualPayMsg && <p className="manual-success">{manualPayMsg}</p>}
           <p className="muted">Bukti yang kamu pilih cuma ditampilin sebagai preview di sini, nggak di-upload ke server. Tetap kirim bukti aslinya ke admin lewat chat ya, biar admin bisa cek uangnya masuk.</p>
         </section>
