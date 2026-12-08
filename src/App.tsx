@@ -42,6 +42,7 @@ const MIN_PRICE: Record<string, number> = { 'Online & Digital': 25000, 'Antre & 
 export default function App() {
   const [tab, setTab] = useState('beranda')
   const [gigs, setGigs] = useState<Gig[]>(SEED_GIGS)
+  const [myGigIds, setMyGigIds] = useState<string[]>([])
   const [workers, setWorkers] = useState<Worker[]>(SEED_WORKERS)
   const [bids, setBids] = useState<Bid[]>([])
   const [messages, setMessages] = useState<ChatMsg[]>([])
@@ -81,13 +82,14 @@ export default function App() {
   // are only readable by authenticated users, so re-load after login).
   useEffect(() => {
     if (!supabase) return
-    supabase.from('gigs').select('*').order('created_at', { ascending: false }).then(({ data }) => { if (data?.length) setGigs(data as Gig[]) })
+    supabase.from('gigs').select('id,title,category,budget,city,location_type,gig_type,spots,filled,deadline,description,is_business,business_name,created_at').order('created_at', { ascending: false }).then(({ data }) => { if (data?.length) setGigs(data as Gig[]) })
+    if (userEmail) supabase.rpc('my_gig_ids').then(({ data }) => { if (data) setMyGigIds(data as string[]) }); else setMyGigIds([])
     supabase.from('worker_profiles').select('*').then(({ data }) => { if (data?.length) setWorkers(data as Worker[]) })
     supabase.from('bids').select('*').order('created_at', { ascending: true }).then(({ data }) => { if (data) setBids(data as Bid[]) })
     supabase.from('messages').select('*').order('created_at', { ascending: true }).then(({ data }) => { if (data) setMessages(data as ChatMsg[]) })
   }, [userEmail])
 
-  const myGigs = gigs.filter(g => !!userEmail && g.poster_email === userEmail)
+  const myGigs = gigs.filter(g => myGigIds.includes(g.id) || (!!userEmail && g.poster_email === userEmail))
 
   const filtered = useMemo(() => {
     let list = gigs.filter(g =>
@@ -131,7 +133,7 @@ export default function App() {
       const { error } = await supabase.from('gigs').insert(gig)
       if (error) { alert('Gagal simpan gig: ' + error.message); return }
     }
-    setGigs([gig, ...gigs])
+    setGigs([gig, ...gigs]); setMyGigIds([gig.id, ...myGigIds])
     setTab('beranda')
   }
 
