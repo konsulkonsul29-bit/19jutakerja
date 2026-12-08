@@ -222,7 +222,7 @@ export default function App() {
       <header>
         <div className="logo">
           <img className="logo-img" src="/logo.png" alt="19JutaKerja" />
-          <span><small>Kerja Ada, Cuan Ada</small></span>
+          <span><small>19 Juta Lapangan Kerja di Sini</small></span>
         </div>
         <div>{userEmail ? <><span className="muted">{userEmail}</span> <button className="secondary" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
       </header>
