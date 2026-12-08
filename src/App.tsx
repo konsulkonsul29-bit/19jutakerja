@@ -138,7 +138,7 @@ export default function App() {
   async function logout() {
     await supabase?.auth.signOut()
     setUserEmail(''); setBids([]); setMessages([]); setMyGigIds([]); setBalance(0)
-    setPassword(''); setAuthMsg(''); setChatGig(null); setChatText(''); setConfirmBid(null); setSelectedBidId('')
+    setPassword(''); setAuthMsg(''); setBidForm({}); setSearch(''); setSkillFilter(''); setPanggilMsg(''); setManualPayMsg(''); setProofPreview(''); setProofName(''); setChatGig(null); setChatText(''); setConfirmBid(null); setSelectedBidId('')
   }
 
   async function postGig(e: React.FormEvent) {
@@ -149,7 +149,7 @@ export default function App() {
     const gig: Gig = { id: 'g' + Date.now(), title: newGig.title, category: newGig.category, budget, city: newGig.city || 'Remote', location_type: newGig.location_type, gig_type: newGig.gig_type, spots: Number(newGig.spots) || 1, filled: 0, deadline: newGig.deadline || '2026-12-31', description: newGig.description, is_business: newGig.is_business, business_name: newGig.business_name, poster_email: userEmail, created_at: new Date().toISOString().slice(0, 10) }
     if (supabase) {
       const { error } = await supabase.from('gigs').insert(gig)
-      if (error) { alert('Gagal simpan gig: ' + error.message); return }
+      if (error) { alert('Gagal simpan kerjaan: ' + error.message); return }
     }
     setGigs([gig, ...gigs]); setMyGigIds([gig.id, ...myGigIds])
     setTab('beranda')
@@ -159,35 +159,35 @@ export default function App() {
     const f = bidForm[gig.id] || { amount: '', message: '' }
     const amount = Number(f.amount)
     const min = MIN_PRICE[gig.category] ?? 20000
-    if (!amount || amount < min) { alert(`Bid minimal ${rp(min)}.`); return }
-    if (!userEmail) { alert('Masuk dulu ya buat bid.'); setTab('akun'); return }
-    if (myGigIds.includes(gig.id)) { alert('Nggak bisa bid gig sendiri.'); return }
-    if (bids.some(b => b.gig_id === gig.id && b.bidder === userEmail)) { alert('Kamu sudah bid di gig ini.'); return }
+    if (!amount || amount < min) { alert(`Penawaran minimal ${rp(min)}.`); return }
+    if (!userEmail) { alert('Masuk dulu ya buat mengajukan penawaran.'); setTab('akun'); return }
+    if (myGigIds.includes(gig.id)) { alert('Nggak bisa mengajukan penawaran di kerjaan sendiri.'); return }
+    if (bids.some(b => b.gig_id === gig.id && b.bidder === userEmail)) { alert('Kamu sudah mengajukan penawaran di kerjaan ini.'); return }
     const bid: Bid = { id: 'b' + Date.now(), gig_id: gig.id, bidder: userEmail, amount, message: f.message, status: 'pending' }
     if (supabase) {
       const { error } = await supabase.from('bids').insert(bid)
-      if (error) { alert('Gagal simpan bid: ' + error.message); return }
+      if (error) { alert('Gagal simpan penawaran: ' + error.message); return }
     }
     setBids([...bids, bid])
-    alert('Bid terkirim.')
+    alert('Penawaran terkirim.')
   }
 
   async function acceptBid(bid: Bid) {
-    if (!myGigIds.includes(bid.gig_id)) { alert('Cuma Juragan pemilik gig yang bisa terima bid.'); return }
+    if (!myGigIds.includes(bid.gig_id)) { alert('Cuma Juragan pemilik kerjaan yang bisa terima penawaran.'); return }
     if (supabase) {
       const { error } = await supabase.rpc('accept_bid', { p_bid_id: bid.id })
-      if (error) { alert('Gagal terima bid: ' + error.message); return }
+      if (error) { alert('Gagal terima penawaran: ' + error.message); return }
     }
     setBids(bids.map(b => b.id === bid.id ? { ...b, status: 'accepted' } : b))
     setConfirmBid(null)
-    alert('Bid diterima. Lanjut ke tab Bayar, admin kirim QRIS dan cek dana masuk sebelum Jagoan mulai kerja.')
+    alert('Penawaran diterima. Lanjut ke tab Bayar, admin kirim QRIS dan cek dana masuk sebelum Jagoan mulai kerja.')
     setTab('bayar')
   }
 
   async function sendChat() {
     if (!chatGig || !chatText.trim()) return
     if (!userEmail) { alert('Masuk dulu ya buat chat.'); setTab('akun'); return }
-    if (!myGigIds.includes(chatGig.id) && !bids.some(b => b.gig_id === chatGig.id && b.bidder === userEmail)) { alert('Chat cuma buat Juragan pemilik gig dan Jagoan yang sudah bid.'); return }
+    if (!myGigIds.includes(chatGig.id) && !bids.some(b => b.gig_id === chatGig.id && b.bidder === userEmail)) { alert('Chat cuma buat Juragan pemilik gig dan Jagoan yang sudah mengajukan penawaran.'); return }
     const m: ChatMsg = { id: 'm' + Date.now(), gig_id: chatGig.id, sender: userEmail, body: chatText, created_at: new Date().toISOString() }
     if (supabase) {
       const { error } = await supabase.from('messages').insert(m)
@@ -208,7 +208,7 @@ export default function App() {
   async function submitManualPayment(e: React.FormEvent) {
     e.preventDefault()
     if (!userEmail) { setManualPayMsg('Masuk dulu ya sebagai Juragan.'); return }
-    if (!selectedBid || !selectedGig) { setManualPayMsg('Belum ada bid masuk di gig kamu. Bayar manual cuma bisa buat gig kamu yang sudah ada bid-nya.'); return }
+    if (!selectedBid || !selectedGig) { setManualPayMsg('Belum ada penawaran masuk di kerjaan kamu. Bayar manual cuma bisa buat kerjaan kamu yang sudah ada penawarannya.'); return }
     const nominal = selectedBid.amount
     const fee = Math.round(nominal * FEE)
     const net = nominal - fee
@@ -216,7 +216,7 @@ export default function App() {
       const { error } = await supabase.from('manual_payments').insert({ id: 'mp' + Date.now(), gig_id: selectedGig.id, bid_id: selectedBid.id, juragan_email: userEmail, jagoan_email: selectedBid.bidder, nominal, fee, net, status: 'pending_admin' })
       if (error) { setManualPayMsg('Gagal simpan konfirmasi: ' + error.message); return }
     }
-    setManualPayMsg(`Konfirmasi pembayaran manual tercatat di server. Gig ${selectedGig.title}, nominal ${rp(nominal)}, fee 15% ${rp(fee)}, Jagoan terima ${rp(net)} setelah gig selesai. Kirim bukti bayar aslinya ke admin lewat chat ya, admin cek uang masuk dulu sebelum Jagoan mulai kerja.`)
+    setManualPayMsg(`Konfirmasi pembayaran manual tercatat di server. Kerjaan ${selectedGig.title}, nominal ${rp(nominal)}, fee 15% ${rp(fee)}, Jagoan terima ${rp(net)} setelah kerjaan selesai. Kirim bukti bayar aslinya ke admin lewat chat ya, admin cek uang masuk dulu sebelum Jagoan mulai kerja.`)
   }
 
   function withdraw() {
@@ -246,9 +246,9 @@ export default function App() {
       </header>
       {tab === 'beranda' && (
         <section>
-          <div className="card"><h2>Beranda / Explore</h2><p className="muted">Aman &amp; nyaman buat explore dulu. Cari gig, ajukan bid, chat, dan dana ditahan sampai kerja selesai.</p>
+          <div className="card"><h2>Beranda / Explore</h2><p className="muted">Aman &amp; nyaman buat explore dulu. Cari kerjaan, ajukan penawaran, chat, dan dana ditahan sampai kerja selesai.</p>
             <div className="toolbar">
-              <input placeholder="Cari gig, keahlian, atau kota" value={search} onChange={e => setSearch(e.target.value)} />
+              <input placeholder="Cari kerjaan, keahlian, atau kota" value={search} onChange={e => setSearch(e.target.value)} />
               <select value={category} onChange={e => setCategory(e.target.value)}>{CATEGORIES.map(c => <option key={c}>{c}</option>)}</select>
               <select value={sort} onChange={e => setSort(e.target.value)}>{['Rekomendasi', 'Terbaru', 'Bayaran tertinggi', 'Deadline terdekat'].map(s => <option key={s}>{s}</option>)}</select>
               <select value={gigType} onChange={e => setGigType(e.target.value)}>{['Semua', 'Single', 'Multi Spot'].map(s => <option key={s}>{s}</option>)}</select>
@@ -262,57 +262,57 @@ export default function App() {
               <p className="price">{rp(g.budget)} <span className="muted">/ orang</span></p>
               <p className="muted">{g.city} · Deadline {g.deadline}{g.gig_type === 'Multi Spot' ? ` · Spot terisi ${g.filled}/${g.spots}` : ''}</p>
               <p>{g.description}</p>
-              <input placeholder="Bid kamu (Rp)" type="number" value={bidForm[g.id]?.amount ?? ''} onChange={e => setBidForm({ ...bidForm, [g.id]: { amount: e.target.value, message: bidForm[g.id]?.message ?? '' } })} />
+              <input placeholder="Penawaran kamu (Rp)" type="number" value={bidForm[g.id]?.amount ?? ''} onChange={e => setBidForm({ ...bidForm, [g.id]: { amount: e.target.value, message: bidForm[g.id]?.message ?? '' } })} />
               <input placeholder="Pesan ke Juragan" value={bidForm[g.id]?.message ?? ''} onChange={e => setBidForm({ ...bidForm, [g.id]: { amount: bidForm[g.id]?.amount ?? '', message: e.target.value } })} />
-              <button onClick={() => placeBid(g)}>Ajukan Bid</button>{' '}
+              <button onClick={() => placeBid(g)}>Ajukan Penawaran</button>{' '}
               <button className="secondary" onClick={() => { setChatGig(g); setTab('chat') }}>Chat</button>
               {bids.filter(b => b.gig_id === g.id).map(b => (
                 <div key={b.id} className="fee-box"><b>{b.bidder}</b> menawar {rp(b.amount)} — {b.message} {b.status === 'accepted' ? <span className="badge">Diterima</span> : null}
-                  {myGigIds.includes(g.id) && b.status !== 'accepted' && <><br /><button className="yellow" onClick={() => setConfirmBid(b)}>Terima bid ini</button></>}</div>
+                  {myGigIds.includes(g.id) && b.status !== 'accepted' && <><br /><button className="yellow" onClick={() => setConfirmBid(b)}>Terima penawaran ini</button></>}</div>
               ))}
             </article>))}
           </div>
           {confirmBid && (
-            <div className="card fee-box"><h3>Konfirmasi terima bid</h3>
-              <p>Bid: {rp(confirmBid.amount)} · Fee platform 15%: {rp(Math.round(confirmBid.amount * FEE))} · Pekerja menerima: {rp(confirmBid.amount - Math.round(confirmBid.amount * FEE))}</p>
+            <div className="card fee-box"><h3>Konfirmasi terima penawaran</h3>
+              <p>Penawaran: {rp(confirmBid.amount)} · Fee platform 15%: {rp(Math.round(confirmBid.amount * FEE))} · Pekerja menerima: {rp(confirmBid.amount - Math.round(confirmBid.amount * FEE))}</p>
               <button onClick={() => acceptBid(confirmBid)}>Ya, pilih &amp; tahan dana</button>{' '}
               <button className="secondary" onClick={() => setConfirmBid(null)}>Batal</button>
             </div>
           )}
-          {filtered.length === 0 && <p className="muted">Tidak ada gig yang cocok.</p>}
+          {filtered.length === 0 && <p className="muted">Tidak ada kerjaan yang cocok.</p>}
         </section>
       )}
 
       {tab === 'pasang' && (!userEmail ? loginGate : (
-        <section className="card"><h2>Pasang Gig</h2>
+        <section className="card"><h2>Pasang Kerjaan</h2>
           <form onSubmit={postGig}>
-            <label>Judul gig</label><input required value={newGig.title} onChange={e => setNewGig({ ...newGig, title: e.target.value })} />
+            <label>Judul kerjaan</label><input required value={newGig.title} onChange={e => setNewGig({ ...newGig, title: e.target.value })} />
             <label>Kategori</label><select value={newGig.category} onChange={e => setNewGig({ ...newGig, category: e.target.value })}>{CATEGORIES.slice(1).map(c => <option key={c}>{c}</option>)}</select>
             <label>Budget per orang (Rp)</label><input required type="number" value={newGig.budget} onChange={e => setNewGig({ ...newGig, budget: e.target.value })} />
             <label>Kota / lokasi</label><input value={newGig.city} onChange={e => setNewGig({ ...newGig, city: e.target.value })} placeholder="Jakarta / Remote" />
             <label>Lokasi</label><select value={newGig.location_type} onChange={e => setNewGig({ ...newGig, location_type: e.target.value as never })}><option>Remote</option><option>Di lokasi</option></select>
-            <label>Jenis gig</label><select value={newGig.gig_type} onChange={e => setNewGig({ ...newGig, gig_type: e.target.value as never })}><option>Single</option><option>Multi Spot</option></select>
+            <label>Jenis kerjaan</label><select value={newGig.gig_type} onChange={e => setNewGig({ ...newGig, gig_type: e.target.value as never })}><option>Single</option><option>Multi Spot</option></select>
             {newGig.gig_type === 'Multi Spot' && <><label>Jumlah spot (2–50)</label><input type="number" min={2} max={50} value={newGig.spots} onChange={e => setNewGig({ ...newGig, spots: e.target.value })} /></>}
             <label>Deadline</label><input type="date" value={newGig.deadline} onChange={e => setNewGig({ ...newGig, deadline: e.target.value })} />
-            <label>Gig bisnis?</label><select value={newGig.is_business ? 'Ya' : 'Tidak'} onChange={e => setNewGig({ ...newGig, is_business: e.target.value === 'Ya' })}><option>Tidak</option><option>Ya</option></select>
+            <label>Kerjaan bisnis?</label><select value={newGig.is_business ? 'Ya' : 'Tidak'} onChange={e => setNewGig({ ...newGig, is_business: e.target.value === 'Ya' })}><option>Tidak</option><option>Ya</option></select>
             {newGig.is_business && <><label>Nama bisnis</label><input value={newGig.business_name} onChange={e => setNewGig({ ...newGig, business_name: e.target.value })} /></>}
             <label>Deskripsi</label><textarea rows={3} value={newGig.description} onChange={e => setNewGig({ ...newGig, description: e.target.value })} />
-            <button type="submit">Pasang Gig</button>
+            <button type="submit">Pasang Kerjaan</button>
           </form>
         </section>
       ))}
 
       {tab === 'panggil' && (
         <section>
-          <div className="card"><h2>Panggil Jagoan</h2><p className="muted">Contoh profil Jagoan selama testing, belum profil asli. Panggil pekerja langsung tanpa posting gig dulu.</p>
+          <div className="card"><h2>Panggil Jagoan</h2><p className="muted">Contoh profil Jagoan selama testing, belum profil asli. Panggil pekerja langsung tanpa posting kerjaan dulu.</p>
             <input placeholder="Cari skill, misal Fotografi" value={skillFilter} onChange={e => setSkillFilter(e.target.value)} />
             {panggilMsg && <p className="manual-success">{panggilMsg}{!userEmail && <> <button className="secondary" onClick={() => setTab('akun')}>Masuk / Daftar</button></>}</p>}</div>
           <div className="grid">{filteredWorkers.map(w => (
             <article className="gig" key={w.id}><div className="worker"><div className="avatar">{w.name[0]}</div><div>
-              <h3>{w.name} · ★ {w.rating} · {w.completed} gig selesai</h3>
+              <h3>{w.name} · ★ {w.rating} · {w.completed} kerjaan selesai</h3>
               <p>{w.headline}</p><p><span className="badge">{w.skills.join(' · ')}</span></p>
-              <p className="price">{rp(w.rate)} / gig</p><p className="muted">Portofolio: {w.portfolio}</p>
-              <button onClick={() => setPanggilMsg(userEmail ? `Undangan ke ${w.name} terkirim (simulasi). Kalau diterima, gig pribadi dibuat dan dana ditahan.` : `Masuk dulu ya buat panggil ${w.name}.`)}>Panggil {w.name}</button>
+              <p className="price">{rp(w.rate)} / kerjaan</p><p className="muted">Portofolio: {w.portfolio}</p>
+              <button onClick={() => setPanggilMsg(userEmail ? `Undangan ke ${w.name} terkirim (simulasi). Kalau diterima, kerjaan pribadi dibuat dan dana ditahan.` : `Masuk dulu ya buat panggil ${w.name}.`)}>Panggil {w.name}</button>
             </div></div></article>))}
           </div>
         </section>
@@ -320,12 +320,12 @@ export default function App() {
 
       {tab === 'chat' && (
         <section className="card"><h2>Chat</h2>
-          <label>Pilih gig</label>
+          <label>Pilih kerjaan</label>
           <select value={chatGig?.id ?? ''} onChange={e => setChatGig(gigs.find(g => g.id === e.target.value) ?? null)}>
-            <option value="">— Pilih gig buat chat —</option>
+            <option value="">— Pilih kerjaan buat chat —</option>
             {gigs.map(g => <option key={g.id} value={g.id}>{g.title}</option>)}
           </select>
-          {chatGig ? <p><b>{chatGig.title}</b></p> : <p className="muted">Pilih gig di atas, atau di Beranda lalu tekan Chat.</p>}
+          {chatGig ? <p><b>{chatGig.title}</b></p> : <p className="muted">Pilih kerjaan di atas, atau di Beranda lalu tekan Chat.</p>}
           {messages.filter(m => m.gig_id === chatGig?.id).map(m => <div className="chat-msg" key={m.id}><b>{m.sender}:</b> {m.body}</div>)}
           <input placeholder="Tulis pesan…" value={chatText} onChange={e => setChatText(e.target.value)} />
           <button onClick={sendChat}>Kirim</button>
@@ -333,18 +333,18 @@ export default function App() {
       )}
 
       {tab === 'gigsaya' && (!userEmail ? loginGate : (
-        <section className="card"><h2>Gig Saya</h2>
-          <p className="muted">Gig yang kamu pasang: {myGigs.length} · Bid masuk: {bids.filter(b => myGigIds.includes(b.gig_id)).length}</p>
+        <section className="card"><h2>Kerjaan Saya</h2>
+          <p className="muted">Kerjaan yang kamu pasang: {myGigs.length} · Penawaran masuk: {bids.filter(b => myGigIds.includes(b.gig_id)).length}</p>
           {myGigs.map(g => <div key={g.id} className="gig"><h3>{g.title}</h3><p className="price">{rp(g.budget)}</p><p className="muted">{g.city} · {g.gig_type} {g.gig_type === 'Multi Spot' ? `${g.filled}/${g.spots} spot` : ''}</p></div>)}
-          {myGigs.length === 0 && <p className="muted">Belum ada gig yang kamu pasang. Pasang gig di tab Pasang Gig.</p>}
-          <h3>Dashboard Bisnis</h3><p className="muted">Gig bisnis kamu: {myGigs.filter(g => g.is_business).length} · Total budget bisnis kamu: {rp(myGigs.filter(g => g.is_business).reduce((s, g) => s + g.budget * g.spots, 0))}</p>
+          {myGigs.length === 0 && <p className="muted">Belum ada kerjaan yang kamu pasang. Pasang kerjaan di tab Pasang Kerjaan.</p>}
+          <h3>Dashboard Bisnis</h3><p className="muted">Kerjaan bisnis kamu: {myGigs.filter(g => g.is_business).length} · Total budget bisnis kamu: {rp(myGigs.filter(g => g.is_business).reduce((s, g) => s + g.budget * g.spots, 0))}</p>
         </section>
       ))}
 
       {tab === 'wallet' && (!userEmail ? loginGate : (
         <section className="card"><h2>Wallet (Simulasi)</h2>
           <p>Saldo: <b className="price">{rp(balance)}</b></p>
-          <p className="muted">Saldo bertambah saat bid diterima dan gig selesai (pekerja menerima 85% setelah fee 15%). Tarik dana minimal Rp25.000, fee Rp2.500.</p>
+          <p className="muted">Saldo bertambah saat bid diterima dan kerjaan selesai (pekerja menerima 85% setelah fee 15%). Tarik dana minimal Rp25.000, fee Rp2.500.</p>
           <p className="muted">Wallet ini simulasi, bukan uang asli dan belum bisa dipakai bayar/tarik beneran.</p>
           <h3>Tarik Dana</h3>
           <label>Jumlah (Rp)</label><input type="number" value={withdrawAmount} onChange={e => setWithdrawAmount(e.target.value)} />
@@ -361,28 +361,28 @@ export default function App() {
           <ol className="manual-steps">
             <li>Juragan &amp; Jagoan sepakat harga di chat.</li>
             <li>Admin kirim kode QRIS admin lewat chat (QRIS tidak dipajang publik).</li>
-            <li>Juragan scan QRIS dan bayar sesuai nominal gig.</li>
+            <li>Juragan scan QRIS dan bayar sesuai nominal kerjaan.</li>
             <li>Upload bukti bayar di halaman ini.</li>
             <li>Admin cek uang masuk dan konfirmasi dana ditahan, Jagoan mulai kerja.</li>
             <li>Selesai, admin transfer 85% ke Jagoan, 15% fee platform.</li>
           </ol>
-          {!userEmail ? <><p className="muted">Masuk dulu sebagai Juragan buat bayar gig kamu.</p><button onClick={() => setTab('akun')}>Masuk / Daftar</button></> : payableBids.length === 0 ? <p className="muted">Belum ada bid diterima di gig kamu. Terima bid dulu di Beranda, pembayaran manual cuma bisa dipilih dari bid asli yang diterima, nggak bisa isi nama/nominal manual.</p> : (
+          {!userEmail ? <><p className="muted">Masuk dulu sebagai Juragan buat bayar kerjaan kamu.</p><button onClick={() => setTab('akun')}>Masuk / Daftar</button></> : payableBids.length === 0 ? <p className="muted">Belum ada penawaran diterima di kerjaan kamu. Terima penawaran dulu di Beranda, pembayaran manual cuma bisa dipilih dari penawaran asli yang diterima, nggak bisa isi nama/nominal manual.</p> : (
           <form onSubmit={submitManualPayment}>
-            <label>Pilih bid yang mau dibayar</label>
+            <label>Pilih penawaran yang mau dibayar</label>
             <select value={selectedBid?.id ?? ''} onChange={e => setSelectedBidId(e.target.value)}>
               {payableBids.map(b => { const g = gigs.find(x => x.id === b.gig_id); return <option key={b.id} value={b.id}>{g?.title} — {b.bidder} — {rp(b.amount)}</option> })}
             </select>
             <label>Juragan (otomatis dari akun kamu)</label>
             <input readOnly value={userEmail} />
-            <label>Jagoan (otomatis dari bid)</label>
+            <label>Jagoan (otomatis dari penawaran)</label>
             <input readOnly value={selectedBid?.bidder ?? ''} />
-            <label>Judul gig (otomatis)</label>
+            <label>Judul kerjaan (otomatis)</label>
             <input readOnly value={selectedGig?.title ?? ''} />
-            <label>Nominal gig (otomatis dari bid)</label>
+            <label>Nominal kerjaan (otomatis dari penawaran)</label>
             <input readOnly type="number" value={selectedBid?.amount ?? ''} />
             {selectedBid && (
               <div className="fee-box">
-                <p>Nominal gig: <b>{rp(selectedBid.amount)}</b></p>
+                <p>Nominal kerjaan: <b>{rp(selectedBid.amount)}</b></p>
                 <p>Fee platform 15%: {rp(Math.round(selectedBid.amount * FEE))}</p>
                 <p>Jagoan terima 85%: <b className="price">{rp(selectedBid.amount - Math.round(selectedBid.amount * FEE))}</b></p>
               </div>
@@ -411,7 +411,7 @@ export default function App() {
       )}
 
       <nav className="bottom">
-        {([['beranda', 'Beranda'], ['pasang', 'Pasang Gig'], ['panggil', 'Panggil'], ['chat', 'Chat'], ['bayar', 'Bayar'], ['gigsaya', 'Gig Saya'], ['wallet', 'Wallet']] as const).map(([k, label]) => (
+        {([['beranda', 'Beranda'], ['pasang', 'Pasang Kerjaan'], ['panggil', 'Panggil'], ['chat', 'Chat'], ['bayar', 'Bayar'], ['gigsaya', 'Kerjaan Saya'], ['wallet', 'Wallet']] as const).map(([k, label]) => (
           <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>
         ))}
       </nav>
