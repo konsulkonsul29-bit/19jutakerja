@@ -42,3 +42,16 @@ nav.bottom button { white-space: nowrap; padding: 9px 10px; }
 @media (min-width: 720px) { nav.bottom { justify-content: center; } }
 
 .logo-button { background: transparent; border: 0; padding: 0; cursor: pointer; text-align: left; }
+
+@media (max-width: 640px) {
+  .app { padding: 0 10px 96px; }
+  header { align-items: flex-start; }
+  .logo-img { height: 44px; }
+  .logo small { font-size: 12px; }
+  .grid { grid-template-columns: 1fr; }
+  .toolbar input, .toolbar select { min-width: 100%; }
+  input, select, textarea { font-size: 16px; min-height: 44px; }
+  button { min-height: 44px; }
+  nav.bottom { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .card, .gig { padding: 13px; }
+}

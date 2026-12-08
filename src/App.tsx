@@ -14,6 +14,7 @@ type Gig = {
 type Bid = { id: string; gig_id: string; bidder: string; amount: number; message: string; status?: string }
 type Worker = { id: string; name: string; headline: string; skills: string[]; rate: number; rating: number; completed: number; portfolio: string }
 type ChatMsg = { id: string; gig_id: string; sender: string; body: string; created_at: string }
+type AdminTx = { bid_id: string; gig_id: string; title: string; juragan_email: string; jagoan_email: string; amount: number; bid_status: string; payment_status?: string; transfer_amount?: number; created_at: string }
 type UserProfile = { email: string; user_no: number; username: string; display_name?: string }
 type Payment = { id: string; gig_id: string; juragan_email: string; jagoan_email: string; nominal: number; fee: number; net: number; status: string; unique_code?: number; transfer_amount?: number; expires_at?: string; proof_hash?: string }
 
@@ -84,6 +85,8 @@ export default function App() {
   const [displayName, setDisplayName] = useState('')
   const [adminSearch, setAdminSearch] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
+  const [adminTxs, setAdminTxs] = useState<AdminTx[]>([])
+  const [adminStage, setAdminStage] = useState('Semua')
 
   useEffect(() => {
     if (!supabase) return
@@ -113,6 +116,7 @@ export default function App() {
   }, [userEmail])
 
   const profileLabel = (email: string) => { const p = profiles.find(x => x.email === email); return p ? `@${p.username} · 19K-${String(p.user_no).padStart(6, '0')}` : email }
+  const notifications = [...bids.filter(b => myGigIds.includes(b.gig_id)).map(b => `Penawaran masuk ${rp(b.amount)} dari ${profileLabel(b.bidder)}`), ...bids.filter(b => b.bidder === userEmail && b.status === 'accepted').map(b => `Penawaran kamu diterima untuk kerjaan ${gigs.find(g => g.id === b.gig_id)?.title ?? ''}`), ...messages.filter(m => m.sender !== userEmail).map(m => `Chat baru dari ${profileLabel(m.sender)}: ${m.body.slice(0, 60)}`)]
   const myProfile = profiles.find(p => p.email === userEmail)
   const myGigs = gigs.filter(g => myGigIds.includes(g.id) || (!!userEmail && g.poster_email === userEmail))
 
@@ -161,7 +165,7 @@ export default function App() {
     e.preventDefault()
     const budget = Number(newGig.budget)
     const min = MIN_PRICE[newGig.category] ?? 20000
-    if (budget < min) { alert(`Budget minimal ${rp(min)} untuk kategori ini.`); return }
+    if (budget < min) { setNotice(`Budget minimal ${rp(min)} untuk kategori ini.`); return }
     const gig: Gig = { id: 'g' + Date.now(), title: newGig.title, category: newGig.category, budget, city: newGig.city || 'Remote', location_type: newGig.location_type, gig_type: newGig.gig_type, spots: Number(newGig.spots) || 1, filled: 0, deadline: newGig.deadline || '2026-12-31', description: newGig.description, is_business: newGig.is_business, business_name: newGig.business_name, poster_email: userEmail, created_at: new Date().toISOString().slice(0, 10) }
     if (supabase) {
       const { error } = await supabase.from('gigs').insert(gig)
@@ -177,15 +181,15 @@ export default function App() {
     const min = MIN_PRICE[gig.category] ?? 20000
     if (!amount || amount < min) { alert(`Penawaran minimal ${rp(min)}.`); return }
     if (!userEmail) { alert('Masuk dulu ya buat mengajukan penawaran.'); setTab('akun'); return }
-    if (myGigIds.includes(gig.id)) { alert('Nggak bisa mengajukan penawaran di kerjaan sendiri.'); return }
-    if (bids.some(b => b.gig_id === gig.id && b.bidder === userEmail)) { alert('Kamu sudah mengajukan penawaran di kerjaan ini.'); return }
+    if (myGigIds.includes(gig.id)) { setNotice('Nggak bisa mengajukan penawaran di kerjaan sendiri.'); return }
+    if (bids.some(b => b.gig_id === gig.id && b.bidder === userEmail)) { setNotice('Kamu sudah mengajukan penawaran di kerjaan ini.'); return }
     const bid: Bid = { id: 'b' + Date.now(), gig_id: gig.id, bidder: userEmail, amount, message: f.message, status: 'pending' }
     if (supabase) {
       const { error } = await supabase.from('bids').insert(bid)
       if (error) { alert('Gagal simpan penawaran: ' + error.message); return }
     }
     setBids([...bids, bid])
-    alert('Penawaran terkirim.')
+    setNotice('Penawaran terkirim.')
   }
 
   async function acceptBid(bid: Bid) {
@@ -203,7 +207,7 @@ export default function App() {
   async function sendChat() {
     if (!chatGig || !chatText.trim()) return
     if (!userEmail) { alert('Masuk dulu ya buat chat.'); setTab('akun'); return }
-    if (!myGigIds.includes(chatGig.id) && !bids.some(b => b.gig_id === chatGig.id && b.bidder === userEmail)) { alert('Chat cuma buat Juragan pemilik gig dan Jagoan yang sudah mengajukan penawaran.'); return }
+    if (!myGigIds.includes(chatGig.id) && !bids.some(b => b.gig_id === chatGig.id && b.bidder === userEmail)) { setNotice('Chat cuma buat Juragan pemilik kerjaan dan Jagoan yang sudah mengajukan penawaran.'); return }
     const m: ChatMsg = { id: 'm' + Date.now(), gig_id: chatGig.id, sender: userEmail, body: chatText, created_at: new Date().toISOString() }
     if (supabase) {
       const { error } = await supabase.from('messages').insert(m)
@@ -246,7 +250,7 @@ export default function App() {
     if (!supabase) return
     const { data, error } = await supabase.rpc('admin_list_payments')
     if (error) { setAdminMsg('Dashboard ini khusus admin. ' + error.message); setAdminPayments([]); return }
-    setAdminPayments((data ?? []) as Payment[]); setAdminMsg('')
+    setAdminPayments((data ?? []) as Payment[]); const tx = await supabase.rpc('admin_list_transactions'); if (tx.data) setAdminTxs(tx.data as AdminTx[]); setAdminMsg('')
   }
   async function setPaymentStatus(id: string, status: string) {
     if (!supabase) return
@@ -284,7 +288,7 @@ export default function App() {
           <img className="logo-img" src="/logo.png" alt="19JutaKerja" />
           <span><small>19 Juta Lapangan Kerja di Sini</small></span>
         </button>
-        <div>{userEmail ? <><span className="muted">{userEmail}</span> <button className="secondary" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
+        <div>{userEmail && <><button className="secondary" onClick={() => setTab('akun')}>Akun Saya</button> <button className="secondary" onClick={() => setTab('notif')}>Notifikasi ({notifications.length})</button></>} {userEmail ? <><span className="muted">{userEmail}</span> <button className="secondary" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
       </header>
       {notice && <div className="notice" role="status">{notice} <button className="secondary" onClick={() => setNotice('')}>Tutup</button></div>}
       {tab === 'beranda' && (
@@ -441,11 +445,18 @@ export default function App() {
         </section>
       )}
 
+      {tab === 'notif' && (
+        <section className="card"><h2>Notifikasi</h2>{notifications.length ? notifications.map((n, i) => <p key={i} className="chat-msg">{n}</p>) : <p className="muted">Belum ada notifikasi.</p>}</section>
+      )}
       {tab === 'admin' && isAdmin && (
         <section className="card"><h2>Dashboard Admin</h2>
           <p className="muted">Khusus akun admin. Cocokkan nominal unik dengan mutasi resmi, bukan screenshot.</p>
           <input placeholder="Cari username, ID, email, nominal" value={adminSearch} onChange={e => setAdminSearch(e.target.value)} /><button onClick={loadAdmin}>Muat Pembayaran</button>
           {adminMsg && <p>{adminMsg}</p>}
+          <h3>Alur Transaksi</h3>
+          <div className="toolbar">{['Semua','Penawaran','Deal','Menunggu Bayar','Dana Masuk','Selesai','Payout'].map(stage => <button key={stage} className={adminStage === stage ? '' : 'secondary'} onClick={() => setAdminStage(stage)}>{stage}</button>)}</div>
+          {adminTxs.filter(t => adminStage === 'Semua' || (adminStage === 'Penawaran' && t.bid_status === 'pending') || (adminStage === 'Deal' && t.bid_status === 'accepted' && !t.payment_status) || (adminStage === 'Menunggu Bayar' && t.payment_status === 'pending_admin') || (adminStage === 'Dana Masuk' && t.payment_status === 'funds_held') || (adminStage === 'Selesai' && t.payment_status === 'completed') || (adminStage === 'Payout' && t.payment_status === 'payout_done')).map(t => <div key={t.bid_id} className="gig"><h3>{t.title}</h3><p className="muted">Juragan {profileLabel(t.juragan_email)} · Jagoan {profileLabel(t.jagoan_email)} · {rp(t.amount)} · Penawaran {t.bid_status} · Bayar {t.payment_status ?? 'belum'} · {new Date(t.created_at).toLocaleString('id-ID')}</p></div>)}
+          <h3>Pembayaran</h3>
           {adminPayments.filter(p => JSON.stringify(p).toLowerCase().includes(adminSearch.toLowerCase()) || profileLabel(p.juragan_email).toLowerCase().includes(adminSearch.toLowerCase()) || profileLabel(p.jagoan_email).toLowerCase().includes(adminSearch.toLowerCase())).map(p => <div key={p.id} className="gig"><h3>{rp(p.transfer_amount ?? p.nominal)} · {p.status === 'pending_admin' ? 'Menunggu pembayaran' : p.status === 'funds_held' ? 'Dana masuk' : p.status === 'completed' ? 'Kerjaan selesai' : p.status === 'payout_done' ? 'Payout terkirim' : p.status}</h3>
             <p className="muted">Juragan {profileLabel(p.juragan_email)} ({p.juragan_email}) · Jagoan {profileLabel(p.jagoan_email)} ({p.jagoan_email}) · Nominal {rp(p.nominal)} · Kode {p.unique_code} · Payout {rp(p.net)} · Bukti {p.proof_hash ? 'ada' : 'belum'}</p>
             {p.status === 'pending_admin' && <><button onClick={() => setPaymentStatus(p.id, 'funds_held')}>Dana Masuk</button>{' '}<button className="secondary" onClick={() => setPaymentStatus(p.id, 'rejected')}>Tolak</button></>}
