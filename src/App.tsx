@@ -96,9 +96,17 @@ export default function App() {
 
   async function handleAuth(mode: 'login' | 'register') {
     if (!supabase) { setAuthMsg('Supabase belum dikonfigurasi. Isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di Vercel.'); return }
-    const fn = mode === 'login' ? supabase.auth.signInWithPassword : supabase.auth.signUp
-    const { error } = await fn({ email, password })
-    setAuthMsg(error ? error.message : mode === 'login' ? 'Berhasil masuk.' : 'Akun dibuat. Cek email untuk konfirmasi bila diminta.')
+    setAuthMsg('Memproses, tunggu sebentar ya…')
+    try {
+      const fn = mode === 'login' ? supabase.auth.signInWithPassword : supabase.auth.signUp
+        const { data, error } = await fn({ email, password })
+      if (error) setAuthMsg('Gagal: ' + error.message)
+      else if (mode === 'login') setAuthMsg('Berhasil masuk.')
+      else if (data.session) setAuthMsg('Akun dibuat dan langsung masuk.')
+      else setAuthMsg('Akun dibuat. Cek email kamu buat konfirmasi, abis itu masuk lagi di sini.')
+    } catch (e) {
+      setAuthMsg('Gagal, coba lagi ya. ' + (e instanceof Error ? e.message : ''))
+    }
   }
   function logout() { supabase?.auth.signOut(); setUserEmail('') }
 
