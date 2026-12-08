@@ -182,8 +182,8 @@ export default function App() {
     <div className="app">
       <header>
         <div className="logo">
-          <span className="logo-mark" aria-label="Logo 19JutaKerja: angka 1 kuning tipis menyambung ke angka 9 hijau berbentuk helm kerja"><span className="one">1</span><span className="nine">9</span></span>
-          <span>19JutaKerja<small>Kerja Ada, Cuan Ada</small></span>
+          <img className="logo-img" src="/logo.png" alt="19JutaKerja" />
+          <span><small>Kerja Ada, Cuan Ada</small></span>
         </div>
         <div>{userEmail ? <><span className="muted">{userEmail}</span> <button className="secondary" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
       </header>
