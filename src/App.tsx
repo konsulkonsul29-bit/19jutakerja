@@ -69,6 +69,7 @@ export default function App() {
   const [proofPreview, setProofPreview] = useState('')
   const [proofName, setProofName] = useState('')
   const [manualPayMsg, setManualPayMsg] = useState('')
+  const [panggilMsg, setPanggilMsg] = useState('')
 
   useEffect(() => {
     if (!supabase) return
@@ -147,6 +148,7 @@ export default function App() {
     setMessages([...messages, m]); setChatText('')
     if (supabase) supabase.from('messages').insert(m)
   }
+
   function onProofChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) { setProofPreview(''); setProofName(''); return }
@@ -156,26 +158,16 @@ export default function App() {
     reader.readAsDataURL(file)
   }
 
-  async function submitManualPayment(e: React.FormEvent) {
+  function submitManualPayment(e: React.FormEvent) {
     e.preventDefault()
-    const nominal = Number(manualPay.nominal)
+    const nominal = Math.round(Number(manualPay.nominal))
     if (!manualPay.juragan.trim() || !manualPay.jagoan.trim() || !manualPay.judul.trim() || !nominal || nominal <= 0) {
       setManualPayMsg('Isi dulu nama Juragan, nama Jagoan, judul gig, sama nominalnya ya.')
       return
     }
     const fee = Math.round(nominal * FEE)
     const net = nominal - fee
-    const summary = `Konfirmasi pembayaran manual QRIS: Juragan ${manualPay.juragan}, Jagoan ${manualPay.jagoan}, gig "${manualPay.judul}", nominal ${rp(nominal)}, fee platform 15% ${rp(fee)}, Jagoan terima 85% ${rp(net)}${proofName ? `, bukti bayar: ${proofName}` : ''}. Menunggu admin cek uang masuk.`
-    let savedNote = ''
-    if (supabase) {
-      try {
-        const { error } = await supabase.from('messages').insert({ id: 'mp' + Date.now(), gig_id: 'manual-payment', sender: manualPay.juragan, body: summary })
-        savedNote = error ? ' Catatan: konfirmasi belum kesimpan di server, tapi kamu tetap bisa kirim bukti ke admin lewat chat.' : ' Konfirmasi udah kesimpan, admin bakal cek.'
-      } catch {
-        savedNote = ' Catatan: konfirmasi belum kesimpan di server, tapi kamu tetap bisa kirim bukti ke admin lewat chat.'
-      }
-    }
-    setManualPayMsg(`Makasih, konfirmasi pembayaran manualnya udah terkirim. Nominal ${rp(nominal)}, fee 15% ${rp(fee)}, Jagoan terima ${rp(net)} setelah gig selesai. Tunggu admin cek uang masuk dan konfirmasi dana ditahan dulu ya, baru Jagoan mulai kerja.${savedNote}`)
+    setManualPayMsg(`Makasih, konfirmasi pembayaran manualnya udah tercatat di halaman ini. Nominal ${rp(nominal)}, fee 15% ${rp(fee)}, Jagoan terima ${rp(net)} setelah gig selesai. Kirim bukti bayar aslinya ke admin lewat chat ya, biar admin bisa cek uangnya masuk dan konfirmasi dana ditahan. Jagoan mulai kerja setelah admin konfirmasi.`)
   }
 
   function withdraw() {
@@ -186,6 +178,13 @@ export default function App() {
     setBalance(balance - amt)
     setWithdrawMsg(`Tarik dana ${rp(amt)} ke ${withdrawMethod} diproses (simulasi). Fee Rp2.500, diterima ${rp(amt - fee)}.`)
   }
+
+  const loginGate = (
+    <section className="card"><h2>Masuk dulu ya</h2>
+      <p className="muted">Kamu harus masuk dulu buat buka halaman ini.</p>
+      <button onClick={() => setTab('akun')}>Masuk / Daftar</button>
+    </section>
+  )
 
   return (
     <div className="app">
@@ -235,7 +234,7 @@ export default function App() {
         </section>
       )}
 
-      {tab === 'pasang' && (
+      {tab === 'pasang' && (!userEmail ? loginGate : (
         <section className="card"><h2>Pasang Gig</h2>
           <form onSubmit={postGig}>
             <label>Judul gig</label><input required value={newGig.title} onChange={e => setNewGig({ ...newGig, title: e.target.value })} />
@@ -252,22 +251,24 @@ export default function App() {
             <button type="submit">Pasang Gig</button>
           </form>
         </section>
-      )}
+      ))}
 
       {tab === 'panggil' && (
         <section>
           <div className="card"><h2>Panggil Jagoan</h2><p className="muted">Panggil pekerja langsung tanpa posting gig dulu.</p>
-            <input placeholder="Cari skill, misal Fotografi" value={skillFilter} onChange={e => setSkillFilter(e.target.value)} /></div>
+            <input placeholder="Cari skill, misal Fotografi" value={skillFilter} onChange={e => setSkillFilter(e.target.value)} />
+            {panggilMsg && <p className="manual-success">{panggilMsg}{!userEmail && <> <button className="secondary" onClick={() => setTab('akun')}>Masuk / Daftar</button></>}</p>}</div>
           <div className="grid">{filteredWorkers.map(w => (
             <article className="gig" key={w.id}><div className="worker"><div className="avatar">{w.name[0]}</div><div>
               <h3>{w.name} · ★ {w.rating} · {w.completed} gig selesai</h3>
               <p>{w.headline}</p><p><span className="badge">{w.skills.join(' · ')}</span></p>
               <p className="price">{rp(w.rate)} / gig</p><p className="muted">Portofolio: {w.portfolio}</p>
-              <button onClick={() => alert(`Undangan ke ${w.name} terkirim (simulasi). Kalau diterima, gig pribadi dibuat dan dana ditahan.`)}>Panggil {w.name}</button>
+              <button onClick={() => setPanggilMsg(userEmail ? `Undangan ke ${w.name} terkirim (simulasi). Kalau diterima, gig pribadi dibuat dan dana ditahan.` : `Masuk dulu ya buat panggil ${w.name}.`)}>Panggil {w.name}</button>
             </div></div></article>))}
           </div>
         </section>
       )}
+
       {tab === 'chat' && (
         <section className="card"><h2>Chat</h2>
           {chatGig ? <p><b>{chatGig.title}</b></p> : <p className="muted">Pilih gig di Beranda lalu tekan Chat.</p>}
@@ -277,16 +278,16 @@ export default function App() {
         </section>
       )}
 
-      {tab === 'gigsaya' && (
+      {tab === 'gigsaya' && (!userEmail ? loginGate : (
         <section className="card"><h2>Gig Saya</h2>
           <p className="muted">Gig yang kamu pasang: {myGigs.length} · Bid masuk: {bids.length}</p>
           {myGigs.map(g => <div key={g.id} className="gig"><h3>{g.title}</h3><p className="price">{rp(g.budget)}</p><p className="muted">{g.city} · {g.gig_type} {g.gig_type === 'Multi Spot' ? `${g.filled}/${g.spots} spot` : ''}</p></div>)}
           {myGigs.length === 0 && <p className="muted">Belum ada gig yang kamu pasang di sesi ini. Pasang gig di tab Pasang Gig.</p>}
           <h3>Dashboard Bisnis</h3><p className="muted">Gig bisnis: {gigs.filter(g => g.is_business).length} · Total budget bisnis: {rp(gigs.filter(g => g.is_business).reduce((s, g) => s + g.budget * g.spots, 0))}</p>
         </section>
-      )}
+      ))}
 
-      {tab === 'wallet' && (
+      {tab === 'wallet' && (!userEmail ? loginGate : (
         <section className="card"><h2>Wallet (Simulasi)</h2>
           <p>Saldo: <b className="price">{rp(balance)}</b></p>
           <p className="muted">Saldo bertambah saat bid diterima dan gig selesai (pekerja menerima 85% setelah fee 15%). Tarik dana minimal Rp25.000, fee Rp2.500.</p>
@@ -297,7 +298,7 @@ export default function App() {
           <button onClick={withdraw}>Tarik Dana</button>
           {withdrawMsg && <p>{withdrawMsg}</p>}
         </section>
-      )}
+      ))}
 
       {tab === 'bayar' && (
         <section className="card manual-pay">
@@ -319,12 +320,12 @@ export default function App() {
             <label>Judul gig</label>
             <input required value={manualPay.judul} onChange={e => setManualPay({ ...manualPay, judul: e.target.value })} placeholder="Contoh: Antrein tiket konser di GBK" />
             <label>Nominal gig (Rp)</label>
-            <input required type="number" min={1} value={manualPay.nominal} onChange={e => setManualPay({ ...manualPay, nominal: e.target.value })} placeholder="Contoh: 100000" />
-            {Number(manualPay.nominal) > 0 && (
+            <input required type="number" min={1} step={1} value={manualPay.nominal} onChange={e => setManualPay({ ...manualPay, nominal: e.target.value })} placeholder="Contoh: 100000" />
+            {Math.round(Number(manualPay.nominal)) > 0 && (
               <div className="fee-box">
-                <p>Nominal gig: <b>{rp(Number(manualPay.nominal))}</b></p>
-                <p>Fee platform 15%: {rp(Math.round(Number(manualPay.nominal) * FEE))}</p>
-                <p>Jagoan terima 85%: <b className="price">{rp(Number(manualPay.nominal) - Math.round(Number(manualPay.nominal) * FEE))}</b></p>
+                <p>Nominal gig: <b>{rp(Math.round(Number(manualPay.nominal)))}</b></p>
+                <p>Fee platform 15%: {rp(Math.round(Math.round(Number(manualPay.nominal)) * FEE))}</p>
+                <p>Jagoan terima 85%: <b className="price">{rp(Math.round(Number(manualPay.nominal)) - Math.round(Math.round(Number(manualPay.nominal)) * FEE))}</b></p>
               </div>
             )}
             <label>Upload bukti bayar</label>
