@@ -14,6 +14,8 @@ type Gig = {
 type Bid = { id: string; gig_id: string; bidder: string; amount: number; message: string; status?: string }
 type Worker = { id: string; name: string; headline: string; skills: string[]; rate: number; rating: number; completed: number; portfolio: string }
 type ChatMsg = { id: string; gig_id: string; sender: string; body: string; created_at: string }
+type JagoanProfile={email:string;headline:string;skills:string;rate:number;city?:string}
+type CallRequest={id:string;client_email:string;worker_email:string;title:string;budget:number;message?:string;status:string}
 type AdminTx = { bid_id: string; gig_id: string; title: string; juragan_email: string; jagoan_email: string; amount: number; bid_status: string; payment_status?: string; transfer_amount?: number; created_at: string }
 type UserProfile = { email: string; user_no: number; username: string; display_name?: string }
 type Payment = { id: string; gig_id: string; juragan_email: string; jagoan_email: string; nominal: number; fee: number; net: number; status: string; unique_code?: number; transfer_amount?: number; expires_at?: string; proof_hash?: string }
@@ -87,6 +89,14 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false)
   const [adminTxs, setAdminTxs] = useState<AdminTx[]>([])
   const [adminStage, setAdminStage] = useState('Semua')
+  const [jagoanProfiles,setJagoanProfiles]=useState<JagoanProfile[]>([])
+  const [callRequests,setCallRequests]=useState<CallRequest[]>([])
+  const [callForm,setCallForm]=useState({worker:'',title:'',budget:'',message:''})
+  const [jagoanForm,setJagoanForm]=useState({headline:'',skills:'',rate:'',city:''})
+  const [walletData,setWalletData]=useState<any>(null)
+  const [withdrawDest,setWithdrawDest]=useState('')
+  const [adminWithdrawals,setAdminWithdrawals]=useState<any[]>([])
+  const [readNotifs,setReadNotifs]=useState<string[]>(() => JSON.parse(localStorage.getItem('readNotifs') || '[]'))
 
   useEffect(() => {
     if (!supabase) return
@@ -112,6 +122,7 @@ export default function App() {
     supabase.from('bids').select('*').order('created_at', { ascending: true }).then(({ data }) => { if (data) setBids(data as Bid[]) })
     if (userEmail) supabase.rpc('is_admin').then(({ data }) => setIsAdmin(!!data)); else setIsAdmin(false)
     if (userEmail) supabase.rpc('list_user_profiles').then(({ data }) => { if (data) { setProfiles(data as UserProfile[]); const mine = (data as UserProfile[]).find(x => x.email === userEmail); if (mine) { setUsername(mine.username); setDisplayName(mine.display_name ?? '') } } })
+    if(userEmail){supabase.rpc('list_jagoan_profiles').then(({data})=>data&&setJagoanProfiles(data as JagoanProfile[]));supabase.rpc('list_call_requests').then(({data})=>data&&setCallRequests(data as CallRequest[]));supabase.rpc('my_wallet').then(({data})=>data&&setWalletData(data[0]))}
     supabase.from('messages').select('*').order('created_at', { ascending: true }).then(({ data }) => { if (data) setMessages(data as ChatMsg[]) })
   }, [userEmail])
 
@@ -237,8 +248,8 @@ export default function App() {
     if (!selectedBid || !selectedGig) { setManualPayMsg('Belum ada penawaran diterima.'); return }
     const nominal = selectedBid.amount; const fee = Math.round(nominal * FEE); const net = nominal - fee
     if (supabase) {
-      const hash = await proofHash()
-      const { data, error } = await supabase.from('manual_payments').insert({ id: 'mp' + Date.now(), gig_id: selectedGig.id, bid_id: selectedBid.id, juragan_email: userEmail, jagoan_email: selectedBid.bidder, nominal, fee, net, status: 'pending_admin', proof_hash: hash }).select().single()
+      const hash = await proofHash(); let proofPath: string | null = null; if(proofFile){proofPath=`${userEmail}/${Date.now()}-${proofFile.name}`; const up=await supabase.storage.from('payment-proofs').upload(proofPath,proofFile); if(up.error){setManualPayMsg('Gagal upload bukti: '+up.error.message);return}}
+      const { data, error } = await supabase.from('manual_payments').insert({ id: 'mp' + Date.now(), gig_id: selectedGig.id, bid_id: selectedBid.id, juragan_email: userEmail, jagoan_email: selectedBid.bidder, nominal, fee, net, status: 'pending_admin', proof_hash: hash, proof_path: proofPath }).select().single()
       if (error) { setManualPayMsg('Gagal simpan konfirmasi: ' + error.message); return }
       setCreatedPayment(data as Payment)
       setManualPayMsg(`Instruksi bayar dibuat. Transfer tepat ${rp((data as Payment).transfer_amount ?? nominal)} (sudah termasuk kode unik ${(data as Payment).unique_code}) sebelum ${(data as Payment).expires_at ? new Date((data as Payment).expires_at as string).toLocaleString('id-ID') : '2 jam'}. Admin cek mutasi sesuai nominal unik itu. Jagoan mulai kerja hanya setelah status Dana Masuk.`)
@@ -246,11 +257,14 @@ export default function App() {
     }
     setManualPayMsg('Mode demo, pembayaran tidak tercatat.')
   }
+  async function saveJagoan(){if(!supabase)return;const {error}=await supabase.rpc('upsert_jagoan_profile',{p_headline:jagoanForm.headline,p_skills:jagoanForm.skills,p_rate:Number(jagoanForm.rate),p_city:jagoanForm.city});setNotice(error?'Gagal simpan profil Jagoan: '+error.message:'Profil Jagoan tersimpan dan muncul di Panggil.')}
+  async function sendCall(){if(!supabase)return;const {error}=await supabase.rpc('create_call_request',{p_worker:callForm.worker,p_title:callForm.title,p_budget:Number(callForm.budget),p_message:callForm.message});setPanggilMsg(error?'Gagal panggil: '+error.message:'Undangan terkirim. Tunggu Jagoan menerima.')}
+  async function updateCall(id:string,status:string){if(!supabase)return;const {error}=await supabase.rpc('update_call_request',{p_id:id,p_status:status});if(error)setNotice(error.message);else setCallRequests(callRequests.map(c=>c.id===id?{...c,status}:c))}
   async function loadAdmin() {
     if (!supabase) return
     const { data, error } = await supabase.rpc('admin_list_payments')
     if (error) { setAdminMsg('Dashboard ini khusus admin. ' + error.message); setAdminPayments([]); return }
-    setAdminPayments((data ?? []) as Payment[]); const tx = await supabase.rpc('admin_list_transactions'); if (tx.data) setAdminTxs(tx.data as AdminTx[]); setAdminMsg('')
+    setAdminPayments((data ?? []) as Payment[]); const tx = await supabase.rpc('admin_list_transactions'); if (tx.data) setAdminTxs(tx.data as AdminTx[]); const wd=await supabase.rpc('admin_list_withdrawals'); if(wd.data)setAdminWithdrawals(wd.data); setAdminMsg('')
   }
   async function setPaymentStatus(id: string, status: string) {
     if (!supabase) return
@@ -265,14 +279,7 @@ export default function App() {
     if (error) { setNotice('Gagal simpan profil: ' + error.message); return }
     const p = (data as UserProfile[])[0]; setProfiles([...profiles.filter(x => x.email !== p.email), p]); setNotice(`Profil tersimpan: @${p.username} · 19K-${String(p.user_no).padStart(6, '0')}`); setTab('beranda')
   }
-  function withdraw() {
-    const amt = Number(withdrawAmount)
-    if (amt < 25000) { setWithdrawMsg('Minimal tarik dana Rp25.000 (simulasi).'); return }
-    if (amt > balance) { setWithdrawMsg('Saldo tidak cukup (simulasi).'); return }
-    const fee = 2500
-    setBalance(balance - amt)
-    setWithdrawMsg(`Tarik dana ${rp(amt)} ke ${withdrawMethod} diproses (simulasi). Fee Rp2.500, diterima ${rp(amt - fee)}.`)
-  }
+  async function withdraw(){if(!supabase)return;const {error}=await supabase.rpc('request_withdrawal',{p_amount:Number(withdrawAmount),p_method:withdrawMethod,p_destination:withdrawDest});setWithdrawMsg(error?'Gagal tarik dana: '+error.message:'Pengajuan tarik dana terkirim, admin transfer manual.');const {data}=await supabase.rpc('my_wallet');if(data)setWalletData(data[0])}
 
   const loginGate = (
     <section className="card"><h2>Masuk dulu ya</h2>
@@ -288,7 +295,7 @@ export default function App() {
           <img className="logo-img" src="/logo.png" alt="19JutaKerja" />
           <span><small>19 Juta Lapangan Kerja di Sini</small></span>
         </button>
-        <div>{userEmail && <><button className="secondary" onClick={() => setTab('akun')}>Akun Saya</button> <button className="secondary" onClick={() => setTab('notif')}>Notifikasi ({notifications.length})</button></>} {userEmail ? <><span className="muted">{userEmail}</span> <button className="secondary" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
+        <div>{userEmail && <><button className="secondary" onClick={() => setTab('akun')}>Akun Saya</button> <button className="secondary" onClick={() => setTab('notif')}>Notifikasi ({notifications.filter(n=>!readNotifs.includes(n)).length})</button></>} {userEmail ? <><span className="muted">{userEmail}</span> <button className="secondary" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
       </header>
       {notice && <div className="notice" role="status">{notice} <button className="secondary" onClick={() => setNotice('')}>Tutup</button></div>}
       {tab === 'beranda' && (
@@ -351,10 +358,12 @@ export default function App() {
 
       {tab === 'panggil' && (
         <section>
-          <div className="card"><h2>Panggil Jagoan</h2><p className="muted">Contoh profil Jagoan selama testing, belum profil asli. Panggil pekerja langsung tanpa posting kerjaan dulu.</p>
+          <div className="card"><h2>Panggil Jagoan</h2><p className="muted">Profil asli pengguna muncul di atas. Contoh profil ada di bawah selama testing.</p>
             <input placeholder="Cari skill, misal Fotografi" value={skillFilter} onChange={e => setSkillFilter(e.target.value)} />
             {panggilMsg && <p className="manual-success">{panggilMsg}{!userEmail && <> <button className="secondary" onClick={() => setTab('akun')}>Masuk / Daftar</button></>}</p>}</div>
-          <div className="grid">{filteredWorkers.map(w => (
+          {callForm.worker && <div className="card"><h3>Panggil {profileLabel(callForm.worker)}</h3><label>Judul kerjaan</label><input value={callForm.title} onChange={e=>setCallForm({...callForm,title:e.target.value})}/><label>Budget (Rp)</label><input type="number" value={callForm.budget} onChange={e=>setCallForm({...callForm,budget:e.target.value})}/><label>Pesan</label><textarea value={callForm.message} onChange={e=>setCallForm({...callForm,message:e.target.value})}/><button onClick={sendCall}>Kirim Undangan</button></div>}
+          <div className="grid">{jagoanProfiles.filter(w=>(w.skills+w.headline).toLowerCase().includes(skillFilter.toLowerCase())).map(w=><article className="gig" key={w.email}><h3>{profileLabel(w.email)}</h3><p>{w.headline}</p><p><span className="badge">{w.skills}</span></p><p className="price">{rp(w.rate)} / kerjaan</p><p className="muted">{w.city}</p><button disabled={w.email===userEmail} onClick={()=>userEmail?setCallForm({...callForm,worker:w.email,budget:String(w.rate)}):setTab('akun')}>Panggil</button></article>)}</div>
+          <h3>Contoh Profil</h3><div className="grid">{filteredWorkers.map(w => (
             <article className="gig" key={w.id}><div className="worker"><div className="avatar">{w.name[0]}</div><div>
               <h3>{w.name} · ★ {w.rating} · {w.completed} kerjaan selesai</h3>
               <p>{w.headline}</p><p><span className="badge">{w.skills.join(' · ')}</span></p>
@@ -388,16 +397,17 @@ export default function App() {
         </section>
       ))}
 
+      {tab === 'gigsaya' && callRequests.length>0 && <section className="card"><h2>Undangan Panggil</h2>{callRequests.map(c=><div key={c.id} className="gig"><h3>{c.title} · {rp(c.budget)} · {c.status}</h3><p className="muted">Dari {profileLabel(c.client_email)} ke {profileLabel(c.worker_email)} — {c.message}</p>{c.worker_email===userEmail&&c.status==='pending'&&<><button onClick={()=>updateCall(c.id,'accepted')}>Terima</button>{' '}<button className="secondary" onClick={()=>updateCall(c.id,'rejected')}>Tolak</button></>}</div>)}</section>}
       {tab === 'wallet' && (!userEmail ? loginGate : (
-        <section className="card"><h2>Wallet (Simulasi)</h2>
-          <p>Saldo: <b className="price">{rp(balance)}</b></p>
+        <section className="card"><h2>Wallet Payout</h2>
+          <p>Saldo: <b className="price">{rp(Number(walletData?.balance ?? 0))}</b></p>
           <p className="muted">Saldo bertambah saat penawaran diterima dan kerjaan selesai (pekerja menerima 85% setelah fee 15%). Tarik dana minimal Rp25.000, fee Rp2.500.</p>
-          <p className="muted">Wallet ini simulasi, bukan uang asli dan belum bisa dipakai bayar/tarik beneran.</p>
+          <p className="muted">Saldo berasal dari kerjaan selesai. Tarik dana ditransfer manual oleh admin.</p>
           <h3>Tarik Dana</h3>
           <label>Jumlah (Rp)</label><input type="number" value={withdrawAmount} onChange={e => setWithdrawAmount(e.target.value)} />
-          <label>Metode</label><select value={withdrawMethod} onChange={e => setWithdrawMethod(e.target.value)}>{['DANA', 'GoPay', 'OVO', 'Bank'].map(m => <option key={m}>{m}</option>)}</select>
+          <label>Nomor / rekening tujuan</label><input value={withdrawDest} onChange={e=>setWithdrawDest(e.target.value)}/><label>Metode</label><select value={withdrawMethod} onChange={e => setWithdrawMethod(e.target.value)}>{['DANA', 'GoPay', 'OVO', 'Bank'].map(m => <option key={m}>{m}</option>)}</select>
           <button onClick={withdraw}>Tarik Dana</button>
-          {withdrawMsg && <p>{withdrawMsg}</p>}
+          {withdrawMsg && <p>{withdrawMsg}</p>}<h3>Riwayat Saldo</h3>{(walletData?.ledger ?? []).map((x:any,i:number)=><p key={i}>{x.reason}: {rp(x.amount)}</p>)}<h3>Riwayat Tarik Dana</h3>{(walletData?.withdrawals ?? []).map((x:any,i:number)=><p key={i}>{rp(x.amount)} via {x.method} · {x.status}</p>)}
         </section>
       ))}
 
@@ -446,7 +456,7 @@ export default function App() {
       )}
 
       {tab === 'notif' && (
-        <section className="card"><h2>Notifikasi</h2>{notifications.length ? notifications.map((n, i) => <p key={i} className="chat-msg">{n}</p>) : <p className="muted">Belum ada notifikasi.</p>}</section>
+        <section className="card"><h2>Notifikasi</h2>{notifications.length ? <><button className="secondary" onClick={()=>{setReadNotifs(notifications);localStorage.setItem('readNotifs',JSON.stringify(notifications))}}>Tandai Semua Dibaca</button>{notifications.map((n, i) => <p key={i} className="chat-msg">{readNotifs.includes(n)?'':'Baru · '}{n}</p>)}</> : <p className="muted">Belum ada notifikasi.</p>}</section>
       )}
       {tab === 'admin' && isAdmin && (
         <section className="card"><h2>Dashboard Admin</h2>
@@ -456,7 +466,7 @@ export default function App() {
           <h3>Alur Transaksi</h3>
           <div className="toolbar">{['Semua','Penawaran','Deal','Menunggu Bayar','Dana Masuk','Selesai','Payout'].map(stage => <button key={stage} className={adminStage === stage ? '' : 'secondary'} onClick={() => setAdminStage(stage)}>{stage}</button>)}</div>
           {adminTxs.filter(t => adminStage === 'Semua' || (adminStage === 'Penawaran' && t.bid_status === 'pending') || (adminStage === 'Deal' && t.bid_status === 'accepted' && !t.payment_status) || (adminStage === 'Menunggu Bayar' && t.payment_status === 'pending_admin') || (adminStage === 'Dana Masuk' && t.payment_status === 'funds_held') || (adminStage === 'Selesai' && t.payment_status === 'completed') || (adminStage === 'Payout' && t.payment_status === 'payout_done')).map(t => <div key={t.bid_id} className="gig"><h3>{t.title}</h3><p className="muted">Juragan {profileLabel(t.juragan_email)} · Jagoan {profileLabel(t.jagoan_email)} · {rp(t.amount)} · Penawaran {t.bid_status} · Bayar {t.payment_status ?? 'belum'} · {new Date(t.created_at).toLocaleString('id-ID')}</p></div>)}
-          <h3>Pembayaran</h3>
+          <h3>Tarik Dana</h3>{adminWithdrawals.map((w:any)=><div key={w.id} className="gig"><p>{profileLabel(w.email)} · {rp(w.amount)} via {w.method} ke {w.destination} · {w.status}</p>{w.status==='pending'&&<><button onClick={async()=>{await supabase?.rpc('admin_set_withdrawal',{p_id:w.id,p_status:'done'});loadAdmin()}}>Sudah Ditransfer</button>{' '}<button className="secondary" onClick={async()=>{await supabase?.rpc('admin_set_withdrawal',{p_id:w.id,p_status:'rejected'});loadAdmin()}}>Tolak & Refund Saldo</button></>}</div>)}<h3>Pembayaran</h3>
           {adminPayments.filter(p => JSON.stringify(p).toLowerCase().includes(adminSearch.toLowerCase()) || profileLabel(p.juragan_email).toLowerCase().includes(adminSearch.toLowerCase()) || profileLabel(p.jagoan_email).toLowerCase().includes(adminSearch.toLowerCase())).map(p => <div key={p.id} className="gig"><h3>{rp(p.transfer_amount ?? p.nominal)} · {p.status === 'pending_admin' ? 'Menunggu pembayaran' : p.status === 'funds_held' ? 'Dana masuk' : p.status === 'completed' ? 'Kerjaan selesai' : p.status === 'payout_done' ? 'Payout terkirim' : p.status}</h3>
             <p className="muted">Juragan {profileLabel(p.juragan_email)} ({p.juragan_email}) · Jagoan {profileLabel(p.jagoan_email)} ({p.jagoan_email}) · Nominal {rp(p.nominal)} · Kode {p.unique_code} · Payout {rp(p.net)} · Bukti {p.proof_hash ? 'ada' : 'belum'}</p>
             {p.status === 'pending_admin' && <><button onClick={() => setPaymentStatus(p.id, 'funds_held')}>Dana Masuk</button>{' '}<button className="secondary" onClick={() => setPaymentStatus(p.id, 'rejected')}>Tolak</button></>}
@@ -471,7 +481,7 @@ export default function App() {
           {myProfile ? <p>Username <b>@{myProfile.username}</b> · ID <b>19K-{String(myProfile.user_no).padStart(6, '0')}</b></p> : <p className="muted">Buat username biar gampang dicari admin dan pengguna lain.</p>}
           <label>Username</label><p className="muted">3–20 karakter, huruf kecil, angka, underscore (_) atau tanda minus (-). Contoh: admin-andi</p><input value={username} onChange={e => setUsername(e.target.value.toLowerCase())} placeholder="contoh: andi_jakarta" />
           <label>Nama tampilan</label><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Nama kamu" />
-          <button disabled={!username.trim() || (myProfile?.username === username && (myProfile?.display_name ?? '') === displayName)} onClick={saveProfile}>Simpan Profil</button>{' '}<button className="secondary" onClick={logout}>Keluar</button></section>
+          <h3>Profil Jagoan</h3><p className="muted">Isi ini kalau mau muncul di menu Panggil.</p><label>Keahlian utama</label><input value={jagoanForm.headline} onChange={e=>setJagoanForm({...jagoanForm,headline:e.target.value})} placeholder="Fotografer acara"/><label>Skill</label><input value={jagoanForm.skills} onChange={e=>setJagoanForm({...jagoanForm,skills:e.target.value})} placeholder="Fotografi, Video Editing"/><label>Tarif (Rp)</label><input type="number" value={jagoanForm.rate} onChange={e=>setJagoanForm({...jagoanForm,rate:e.target.value})}/><label>Kota</label><input value={jagoanForm.city} onChange={e=>setJagoanForm({...jagoanForm,city:e.target.value})}/><button className="secondary" onClick={saveJagoan}>Simpan Profil Jagoan</button><hr/><button disabled={!username.trim() || (myProfile?.username === username && (myProfile?.display_name ?? '') === displayName)} onClick={saveProfile}>Simpan Profil</button>{' '}<button className="secondary" onClick={logout}>Keluar</button></section>
       ) : (
         <section className="card"><h2>Masuk / Daftar</h2><p className="muted">Masuk atau daftar pakai email dan password.</p>
           <label>Email</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} />
