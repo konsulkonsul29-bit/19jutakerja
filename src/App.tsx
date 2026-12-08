@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { supabase, supabaseConfigured } from './supabaseClient'
+import { supabase } from './supabaseClient'
 
 /* Logo: thin yellow "1" connected to a green "9" shaped as a work helmet.
    Rendered as text here so it works everywhere without an image asset. */
@@ -187,9 +187,6 @@ export default function App() {
         </div>
         <div>{userEmail ? <><span className="muted">{userEmail}</span> <button className="secondary" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
       </header>
-      {!supabaseConfigured && <div className="notice">Mode demo lokal: Supabase belum dikonfigurasi. Isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di Vercel, lalu jalankan <code>supabase/schema.sql</code> dan <code>supabase/seed.sql</code> di Supabase SQL Editor. Pembayaran masih simulasi.</div>}
-      {supabaseConfigured && <div className="notice">Terhubung ke Supabase. Pembayaran masih manual lewat admin selama testing, bukan otomatis dari website.</div>}
-
       {tab === 'beranda' && (
         <section>
           <div className="card"><h2>Beranda / Explore</h2><p className="muted">Aman &amp; nyaman buat explore dulu. Cari gig, ajukan bid, chat, dan dana ditahan sampai kerja selesai.</p>
