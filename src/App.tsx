@@ -88,7 +88,7 @@ export default function App() {
   useEffect(() => {
     if (tab !== 'akun') return
     const w = window as unknown as { turnstile?: { render: (el: string, opts: Record<string, unknown>) => void; reset: () => void } }
-    const render = () => { const el = document.getElementById('turnstile-box'); if (el && w.turnstile && !el.hasChildNodes()) w.turnstile.render('#turnstile-box', { sitekey: TURNSTILE_SITE_KEY, callback: (t: string) => setCaptchaToken(t), 'expired-callback': () => setCaptchaToken('') }) }
+    const render = () => { const el = document.getElementById('turnstile-box'); if (el && w.turnstile && !el.hasChildNodes()) w.turnstile.render('#turnstile-box', { sitekey: TURNSTILE_SITE_KEY, appearance: 'interaction-only', callback: (t: string) => setCaptchaToken(t), 'expired-callback': () => setCaptchaToken('') }) }
     render(); const t = setInterval(render, 500); return () => clearInterval(t)
   }, [tab])
 
@@ -437,7 +437,7 @@ export default function App() {
       )}
 
       {tab === 'akun' && (
-        <section className="card"><h2>Masuk / Daftar</h2><p className="muted">Login dengan Supabase Auth (email + password).</p>
+        <section className="card"><h2>Masuk / Daftar</h2><p className="muted">Masuk atau daftar pakai email dan password.</p>
           <label>Email</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} />
           <label>Password</label><input type="password" value={password} onChange={e => setPassword(e.target.value)} />
           <div id="turnstile-box" style={{ margin: '12px 0' }}></div>
