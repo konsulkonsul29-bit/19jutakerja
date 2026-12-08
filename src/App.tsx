@@ -11,7 +11,7 @@ type Gig = {
   spots: number; filled: number; deadline: string; description: string;
   is_business?: boolean; business_name?: string; poster_email?: string; created_at: string;
 }
-type Bid = { id: string; gig_id: string; bidder: string; amount: number; message: string }
+type Bid = { id: string; gig_id: string; bidder: string; amount: number; message: string; status?: string }
 type Worker = { id: string; name: string; headline: string; skills: string[]; rate: number; rating: number; completed: number; portfolio: string }
 type ChatMsg = { id: string; gig_id: string; sender: string; body: string; created_at: string }
 
@@ -100,7 +100,7 @@ export default function App() {
 
   const myGigs = gigs.filter(g => myGigIds.includes(g.id) || (!!userEmail && g.poster_email === userEmail))
 
-  const payableBids = bids.filter(b => myGigIds.includes(b.gig_id))
+  const payableBids = bids.filter(b => myGigIds.includes(b.gig_id) && b.status === 'accepted')
   const selectedBid = payableBids.find(b => b.id === selectedBidId) ?? payableBids[0]
   const selectedGig = selectedBid ? gigs.find(g => g.id === selectedBid.gig_id) : undefined
   const filtered = useMemo(() => {
@@ -135,7 +135,11 @@ export default function App() {
       setAuthMsg('Gagal, coba lagi ya. ' + (e instanceof Error ? e.message : ''))
     }
   }
-  function logout() { supabase?.auth.signOut(); setUserEmail('') }
+  async function logout() {
+    await supabase?.auth.signOut()
+    setUserEmail(''); setBids([]); setMessages([]); setMyGigIds([]); setBalance(0)
+    setPassword(''); setAuthMsg(''); setChatGig(null); setChatText(''); setConfirmBid(null); setSelectedBidId('')
+  }
 
   async function postGig(e: React.FormEvent) {
     e.preventDefault()
@@ -156,7 +160,10 @@ export default function App() {
     const amount = Number(f.amount)
     const min = MIN_PRICE[gig.category] ?? 20000
     if (!amount || amount < min) { alert(`Bid minimal ${rp(min)}.`); return }
-    const bid: Bid = { id: 'b' + Date.now(), gig_id: gig.id, bidder: userEmail || 'Kamu', amount, message: f.message }
+    if (!userEmail) { alert('Masuk dulu ya buat bid.'); setTab('akun'); return }
+    if (myGigIds.includes(gig.id)) { alert('Nggak bisa bid gig sendiri.'); return }
+    if (bids.some(b => b.gig_id === gig.id && b.bidder === userEmail)) { alert('Kamu sudah bid di gig ini.'); return }
+    const bid: Bid = { id: 'b' + Date.now(), gig_id: gig.id, bidder: userEmail, amount, message: f.message, status: 'pending' }
     if (supabase) {
       const { error } = await supabase.from('bids').insert(bid)
       if (error) { alert('Gagal simpan bid: ' + error.message); return }
@@ -165,17 +172,23 @@ export default function App() {
     alert('Bid terkirim.')
   }
 
-  function acceptBid(bid: Bid) {
-    const fee = Math.round(bid.amount * FEE)
-    const net = bid.amount - fee
-    setBalance(balance + net)
+  async function acceptBid(bid: Bid) {
+    if (!myGigIds.includes(bid.gig_id)) { alert('Cuma Juragan pemilik gig yang bisa terima bid.'); return }
+    if (supabase) {
+      const { error } = await supabase.rpc('accept_bid', { p_bid_id: bid.id })
+      if (error) { alert('Gagal terima bid: ' + error.message); return }
+    }
+    setBids(bids.map(b => b.id === bid.id ? { ...b, status: 'accepted' } : b))
     setConfirmBid(null)
-    alert(`Bid diterima. Dana ditahan (escrow, simulasi). Pekerja menerima ${rp(net)} setelah selesai (fee 15%: ${rp(fee)}).`)
+    alert('Bid diterima. Lanjut ke tab Bayar, admin kirim QRIS dan cek dana masuk sebelum Jagoan mulai kerja.')
+    setTab('bayar')
   }
 
   async function sendChat() {
     if (!chatGig || !chatText.trim()) return
-    const m: ChatMsg = { id: 'm' + Date.now(), gig_id: chatGig.id, sender: userEmail || 'Kamu', body: chatText, created_at: new Date().toISOString() }
+    if (!userEmail) { alert('Masuk dulu ya buat chat.'); setTab('akun'); return }
+    if (!myGigIds.includes(chatGig.id) && !bids.some(b => b.gig_id === chatGig.id && b.bidder === userEmail)) { alert('Chat cuma buat Juragan pemilik gig dan Jagoan yang sudah bid.'); return }
+    const m: ChatMsg = { id: 'm' + Date.now(), gig_id: chatGig.id, sender: userEmail, body: chatText, created_at: new Date().toISOString() }
     if (supabase) {
       const { error } = await supabase.from('messages').insert(m)
       if (error) { alert('Gagal kirim chat: ' + error.message); return }
@@ -254,8 +267,8 @@ export default function App() {
               <button onClick={() => placeBid(g)}>Ajukan Bid</button>{' '}
               <button className="secondary" onClick={() => { setChatGig(g); setTab('chat') }}>Chat</button>
               {bids.filter(b => b.gig_id === g.id).map(b => (
-                <div key={b.id} className="fee-box"><b>{b.bidder}</b> menawar {rp(b.amount)} — {b.message}
-                  <br /><button className="yellow" onClick={() => setConfirmBid(b)}>Pilih &amp; tahan dana</button></div>
+                <div key={b.id} className="fee-box"><b>{b.bidder}</b> menawar {rp(b.amount)} — {b.message} {b.status === 'accepted' ? <span className="badge">Diterima</span> : null}
+                  {myGigIds.includes(g.id) && b.status !== 'accepted' && <><br /><button className="yellow" onClick={() => setConfirmBid(b)}>Terima bid ini</button></>}</div>
               ))}
             </article>))}
           </div>
@@ -291,7 +304,7 @@ export default function App() {
 
       {tab === 'panggil' && (
         <section>
-          <div className="card"><h2>Panggil Jagoan</h2><p className="muted">Panggil pekerja langsung tanpa posting gig dulu.</p>
+          <div className="card"><h2>Panggil Jagoan</h2><p className="muted">Contoh profil Jagoan selama testing, belum profil asli. Panggil pekerja langsung tanpa posting gig dulu.</p>
             <input placeholder="Cari skill, misal Fotografi" value={skillFilter} onChange={e => setSkillFilter(e.target.value)} />
             {panggilMsg && <p className="manual-success">{panggilMsg}{!userEmail && <> <button className="secondary" onClick={() => setTab('akun')}>Masuk / Daftar</button></>}</p>}</div>
           <div className="grid">{filteredWorkers.map(w => (
@@ -321,10 +334,10 @@ export default function App() {
 
       {tab === 'gigsaya' && (!userEmail ? loginGate : (
         <section className="card"><h2>Gig Saya</h2>
-          <p className="muted">Gig yang kamu pasang: {myGigs.length} · Bid masuk: {bids.length}</p>
+          <p className="muted">Gig yang kamu pasang: {myGigs.length} · Bid masuk: {bids.filter(b => myGigIds.includes(b.gig_id)).length}</p>
           {myGigs.map(g => <div key={g.id} className="gig"><h3>{g.title}</h3><p className="price">{rp(g.budget)}</p><p className="muted">{g.city} · {g.gig_type} {g.gig_type === 'Multi Spot' ? `${g.filled}/${g.spots} spot` : ''}</p></div>)}
           {myGigs.length === 0 && <p className="muted">Belum ada gig yang kamu pasang. Pasang gig di tab Pasang Gig.</p>}
-          <h3>Dashboard Bisnis</h3><p className="muted">Gig bisnis: {gigs.filter(g => g.is_business).length} · Total budget bisnis: {rp(gigs.filter(g => g.is_business).reduce((s, g) => s + g.budget * g.spots, 0))}</p>
+          <h3>Dashboard Bisnis</h3><p className="muted">Gig bisnis kamu: {myGigs.filter(g => g.is_business).length} · Total budget bisnis kamu: {rp(myGigs.filter(g => g.is_business).reduce((s, g) => s + g.budget * g.spots, 0))}</p>
         </section>
       ))}
 
@@ -332,7 +345,7 @@ export default function App() {
         <section className="card"><h2>Wallet (Simulasi)</h2>
           <p>Saldo: <b className="price">{rp(balance)}</b></p>
           <p className="muted">Saldo bertambah saat bid diterima dan gig selesai (pekerja menerima 85% setelah fee 15%). Tarik dana minimal Rp25.000, fee Rp2.500.</p>
-          <button className="secondary" onClick={() => setBalance(balance + 150000)}>Simulasi terima pembayaran Rp150.000</button>
+          <p className="muted">Wallet ini simulasi, bukan uang asli dan belum bisa dipakai bayar/tarik beneran.</p>
           <h3>Tarik Dana</h3>
           <label>Jumlah (Rp)</label><input type="number" value={withdrawAmount} onChange={e => setWithdrawAmount(e.target.value)} />
           <label>Metode</label><select value={withdrawMethod} onChange={e => setWithdrawMethod(e.target.value)}>{['DANA', 'GoPay', 'OVO', 'Bank'].map(m => <option key={m}>{m}</option>)}</select>
@@ -353,7 +366,7 @@ export default function App() {
             <li>Admin cek uang masuk dan konfirmasi dana ditahan, Jagoan mulai kerja.</li>
             <li>Selesai, admin transfer 85% ke Jagoan, 15% fee platform.</li>
           </ol>
-          {!userEmail ? <><p className="muted">Masuk dulu sebagai Juragan buat bayar gig kamu.</p><button onClick={() => setTab('akun')}>Masuk / Daftar</button></> : payableBids.length === 0 ? <p className="muted">Belum ada bid masuk di gig kamu. Pembayaran manual cuma bisa dipilih dari bid asli di gig kamu, nggak bisa isi nama/nominal manual.</p> : (
+          {!userEmail ? <><p className="muted">Masuk dulu sebagai Juragan buat bayar gig kamu.</p><button onClick={() => setTab('akun')}>Masuk / Daftar</button></> : payableBids.length === 0 ? <p className="muted">Belum ada bid diterima di gig kamu. Terima bid dulu di Beranda, pembayaran manual cuma bisa dipilih dari bid asli yang diterima, nggak bisa isi nama/nominal manual.</p> : (
           <form onSubmit={submitManualPayment}>
             <label>Pilih bid yang mau dibayar</label>
             <select value={selectedBid?.id ?? ''} onChange={e => setSelectedBidId(e.target.value)}>
