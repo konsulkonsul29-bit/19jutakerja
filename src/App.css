@@ -40,3 +40,5 @@ nav.bottom button.active { background: #e6f4ec; color: var(--green-dark); }
 nav.bottom { overflow-x: auto; justify-content: flex-start; }
 nav.bottom button { white-space: nowrap; padding: 9px 10px; }
 @media (min-width: 720px) { nav.bottom { justify-content: center; } }
+
+.logo-button { background: transparent; border: 0; padding: 0; cursor: pointer; text-align: left; }

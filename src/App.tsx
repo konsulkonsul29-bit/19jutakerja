@@ -77,6 +77,7 @@ export default function App() {
   const [createdPayment, setCreatedPayment] = useState<Payment | null>(null)
   const [adminPayments, setAdminPayments] = useState<Payment[]>([])
   const [adminMsg, setAdminMsg] = useState('')
+  const [notice, setNotice] = useState('')
 
   useEffect(() => {
     if (!supabase) return
@@ -132,8 +133,8 @@ export default function App() {
         ? await supabase.auth.signInWithPassword({ email, password, options: { captchaToken } })
         : await supabase.auth.signUp({ email, password, options: { captchaToken } })
       if (error) setAuthMsg('Gagal: ' + error.message)
-      else if (mode === 'login') setAuthMsg('Berhasil masuk.')
-      else if (data.session) setAuthMsg('Akun dibuat dan langsung masuk.')
+      else if (mode === 'login') { setAuthMsg(''); setNotice('Berhasil masuk. Selamat datang kembali!'); setTab('beranda') }
+      else if (data.session) { setAuthMsg(''); setNotice('Akun dibuat dan langsung masuk. Selamat datang!'); setTab('beranda') }
       else setAuthMsg('Akun dibuat. Cek email kamu buat konfirmasi, abis itu masuk lagi di sini.')
       setCaptchaToken(''); (window as unknown as { turnstile?: { reset: () => void } }).turnstile?.reset()
     } catch (e) {
@@ -142,7 +143,7 @@ export default function App() {
   }
   async function logout() {
     await supabase?.auth.signOut()
-    setUserEmail(''); setBids([]); setMessages([]); setMyGigIds([]); setBalance(0)
+    setUserEmail(''); setNotice('Sudah keluar. Sampai jumpa!'); setTab('beranda'); setBids([]); setMessages([]); setMyGigIds([]); setBalance(0)
     setPassword(''); setAuthMsg(''); setBidForm({}); setSearch(''); setSkillFilter(''); setPanggilMsg(''); setManualPayMsg(''); setProofPreview(''); setProofName(''); setProofFile(null); setCreatedPayment(null); setAdminPayments([]); setAdminMsg(''); setChatGig(null); setChatText(''); setConfirmBid(null); setSelectedBidId('')
   }
 
@@ -262,15 +263,16 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <div className="logo">
+        <button type="button" className="logo logo-button" onClick={() => setTab('beranda')} aria-label="Ke Beranda">
           <img className="logo-img" src="/logo.png" alt="19JutaKerja" />
           <span><small>19 Juta Lapangan Kerja di Sini</small></span>
-        </div>
+        </button>
         <div>{userEmail ? <><span className="muted">{userEmail}</span> <button className="secondary" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
       </header>
+      {notice && <div className="notice" role="status">{notice} <button className="secondary" onClick={() => setNotice('')}>Tutup</button></div>}
       {tab === 'beranda' && (
         <section>
-          <div className="card"><h2>Beranda / Explore</h2><p className="muted">Aman &amp; nyaman buat explore dulu. Cari kerjaan, ajukan penawaran, chat, dan dana ditahan sampai kerja selesai.</p>
+          <div className="card"><h2>Beranda</h2><p className="muted">Aman &amp; nyaman buat explore dulu. Cari kerjaan, ajukan penawaran, chat, dan dana ditahan sampai kerja selesai.</p>
             <div className="toolbar">
               <input placeholder="Cari kerjaan, keahlian, atau kota" value={search} onChange={e => setSearch(e.target.value)} />
               <select value={category} onChange={e => setCategory(e.target.value)}>{CATEGORIES.map(c => <option key={c}>{c}</option>)}</select>
@@ -284,7 +286,7 @@ export default function App() {
               <h3>{g.title}</h3>
               <p><span className="badge">{g.category}</span><span className="badge">{g.gig_type}</span><span className="badge">{g.location_type}</span>{g.is_business && <span className="badge business">Bisnis{g.business_name ? ` · ${g.business_name}` : ''}</span>}</p>
               <p className="price">{rp(g.budget)} <span className="muted">/ orang</span></p>
-              <p className="muted">{g.city} · Deadline {g.deadline}{g.gig_type === 'Multi Spot' ? ` · Spot terisi ${g.filled}/${g.spots}` : ''}</p>
+              <p className="muted">{g.city} · Batas waktu {g.deadline}{g.gig_type === 'Multi Spot' ? ` · Spot terisi ${g.filled}/${g.spots}` : ''}</p>
               <p>{g.description}</p>
               <input placeholder="Penawaran kamu (Rp)" type="number" value={bidForm[g.id]?.amount ?? ''} onChange={e => setBidForm({ ...bidForm, [g.id]: { amount: e.target.value, message: bidForm[g.id]?.message ?? '' } })} />
               <input placeholder="Pesan ke Juragan" value={bidForm[g.id]?.message ?? ''} onChange={e => setBidForm({ ...bidForm, [g.id]: { amount: bidForm[g.id]?.amount ?? '', message: e.target.value } })} />
@@ -317,7 +319,7 @@ export default function App() {
             <label>Lokasi</label><select value={newGig.location_type} onChange={e => setNewGig({ ...newGig, location_type: e.target.value as never })}><option>Remote</option><option>Di lokasi</option></select>
             <label>Jenis kerjaan</label><select value={newGig.gig_type} onChange={e => setNewGig({ ...newGig, gig_type: e.target.value as never })}><option>Single</option><option>Multi Spot</option></select>
             {newGig.gig_type === 'Multi Spot' && <><label>Jumlah spot (2–50)</label><input type="number" min={2} max={50} value={newGig.spots} onChange={e => setNewGig({ ...newGig, spots: e.target.value })} /></>}
-            <label>Deadline</label><input type="date" value={newGig.deadline} onChange={e => setNewGig({ ...newGig, deadline: e.target.value })} />
+            <label>Batas waktu</label><input type="date" value={newGig.deadline} onChange={e => setNewGig({ ...newGig, deadline: e.target.value })} />
             <label>Kerjaan bisnis?</label><select value={newGig.is_business ? 'Ya' : 'Tidak'} onChange={e => setNewGig({ ...newGig, is_business: e.target.value === 'Ya' })}><option>Tidak</option><option>Ya</option></select>
             {newGig.is_business && <><label>Nama bisnis</label><input value={newGig.business_name} onChange={e => setNewGig({ ...newGig, business_name: e.target.value })} /></>}
             <label>Deskripsi</label><textarea rows={3} value={newGig.description} onChange={e => setNewGig({ ...newGig, description: e.target.value })} />
@@ -368,7 +370,7 @@ export default function App() {
       {tab === 'wallet' && (!userEmail ? loginGate : (
         <section className="card"><h2>Wallet (Simulasi)</h2>
           <p>Saldo: <b className="price">{rp(balance)}</b></p>
-          <p className="muted">Saldo bertambah saat bid diterima dan kerjaan selesai (pekerja menerima 85% setelah fee 15%). Tarik dana minimal Rp25.000, fee Rp2.500.</p>
+          <p className="muted">Saldo bertambah saat penawaran diterima dan kerjaan selesai (pekerja menerima 85% setelah fee 15%). Tarik dana minimal Rp25.000, fee Rp2.500.</p>
           <p className="muted">Wallet ini simulasi, bukan uang asli dan belum bisa dipakai bayar/tarik beneran.</p>
           <h3>Tarik Dana</h3>
           <label>Jumlah (Rp)</label><input type="number" value={withdrawAmount} onChange={e => setWithdrawAmount(e.target.value)} />
@@ -436,7 +438,9 @@ export default function App() {
         </section>
       )}
 
-      {tab === 'akun' && (
+      {tab === 'akun' && (userEmail ? (
+        <section className="card"><h2>Akun Saya</h2><p>Sedang masuk sebagai <b>{userEmail}</b></p><button className="secondary" onClick={logout}>Keluar</button></section>
+      ) : (
         <section className="card"><h2>Masuk / Daftar</h2><p className="muted">Masuk atau daftar pakai email dan password.</p>
           <label>Email</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} />
           <label>Password</label><input type="password" value={password} onChange={e => setPassword(e.target.value)} />
@@ -444,9 +448,8 @@ export default function App() {
           <button onClick={() => handleAuth('login')}>Masuk</button>{' '}
           <button className="secondary" onClick={() => handleAuth('register')}>Daftar</button>
           {authMsg && <p>{authMsg}</p>}
-          {userEmail && <p>Sedang masuk sebagai {userEmail}</p>}
-        </section>
-      )}
+          </section>
+      ))}
 
       <nav className="bottom">
         {([['beranda', 'Beranda'], ['pasang', 'Pasang Kerjaan'], ['panggil', 'Panggil'], ['chat', 'Chat'], ['bayar', 'Bayar'], ['gigsaya', 'Kerjaan Saya'], ['wallet', 'Wallet'], ['admin', 'Admin']] as const).map(([k, label]) => (
