@@ -1,12 +1,13 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap");
 :root { --green: #0a8a3f; --green-dark: #066b30; --yellow: #ffc800; --bg: #f4f8f4; --card: #fff; --text: #182418; --muted: #5f6f60; --border: #dfe8df; }
 * { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+body { margin: 0; font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
 a { color: var(--green); }
 .app { max-width: 960px; margin: 0 auto; padding: 0 14px 90px; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0 8px; flex-wrap: wrap; }
 .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 24px; color: var(--green); }
 .logo-img { height: 56px; width: auto; display: block; }
-.logo small { display: block; font-size: 12px; font-weight: 600; color: var(--muted); }
+.logo small { display: block; font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-size: 14px; font-weight: 800; letter-spacing: 0.3px; color: var(--green-dark); }
 .notice { background: #fff8d6; border: 1px solid #ffe58a; border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: 14px; }
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin: 12px 0; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
