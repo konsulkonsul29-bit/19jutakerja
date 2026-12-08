@@ -111,7 +111,7 @@ export default function App() {
     supabase.from('worker_profiles').select('*').then(({ data }) => { if (data?.length) setWorkers(data as Worker[]) })
     supabase.from('bids').select('*').order('created_at', { ascending: true }).then(({ data }) => { if (data) setBids(data as Bid[]) })
     if (userEmail) supabase.rpc('is_admin').then(({ data }) => setIsAdmin(!!data)); else setIsAdmin(false)
-    if (userEmail) supabase.rpc('list_user_profiles').then(({ data }) => { if (data) setProfiles(data as UserProfile[]) })
+    if (userEmail) supabase.rpc('list_user_profiles').then(({ data }) => { if (data) { setProfiles(data as UserProfile[]); const mine = (data as UserProfile[]).find(x => x.email === userEmail); if (mine) { setUsername(mine.username); setDisplayName(mine.display_name ?? '') } } })
     supabase.from('messages').select('*').order('created_at', { ascending: true }).then(({ data }) => { if (data) setMessages(data as ChatMsg[]) })
   }, [userEmail])
 
@@ -263,7 +263,7 @@ export default function App() {
     if (!supabase) return
     const { data, error } = await supabase.rpc('upsert_my_profile', { p_username: username, p_display_name: displayName })
     if (error) { setNotice('Gagal simpan profil: ' + error.message); return }
-    const p = (data as UserProfile[])[0]; setProfiles([...profiles.filter(x => x.email !== p.email), p]); setNotice(`Profil tersimpan: @${p.username} · 19K-${String(p.user_no).padStart(6, '0')}`)
+    const p = (data as UserProfile[])[0]; setProfiles([...profiles.filter(x => x.email !== p.email), p]); setNotice(`Profil tersimpan: @${p.username} · 19K-${String(p.user_no).padStart(6, '0')}`); setTab('beranda')
   }
   function withdraw() {
     const amt = Number(withdrawAmount)
@@ -469,9 +469,9 @@ export default function App() {
       {tab === 'akun' && (userEmail ? (
         <section className="card"><h2>Akun Saya</h2><p>Sedang masuk sebagai <b>{userEmail}</b></p>
           {myProfile ? <p>Username <b>@{myProfile.username}</b> · ID <b>19K-{String(myProfile.user_no).padStart(6, '0')}</b></p> : <p className="muted">Buat username biar gampang dicari admin dan pengguna lain.</p>}
-          <label>Username</label><input value={username} onChange={e => setUsername(e.target.value.toLowerCase())} placeholder="contoh: andi_jakarta" />
+          <label>Username</label><p className="muted">3–20 karakter, huruf kecil, angka, underscore (_) atau tanda minus (-). Contoh: admin-andi</p><input value={username} onChange={e => setUsername(e.target.value.toLowerCase())} placeholder="contoh: andi_jakarta" />
           <label>Nama tampilan</label><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Nama kamu" />
-          <button onClick={saveProfile}>Simpan Profil</button>{' '}<button className="secondary" onClick={logout}>Keluar</button></section>
+          <button disabled={!username.trim() || (myProfile?.username === username && (myProfile?.display_name ?? '') === displayName)} onClick={saveProfile}>Simpan Profil</button>{' '}<button className="secondary" onClick={logout}>Keluar</button></section>
       ) : (
         <section className="card"><h2>Masuk / Daftar</h2><p className="muted">Masuk atau daftar pakai email dan password.</p>
           <label>Email</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} />
