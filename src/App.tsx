@@ -65,6 +65,10 @@ export default function App() {
   const [withdrawMsg, setWithdrawMsg] = useState('')
   const [newGig, setNewGig] = useState({ title: '', category: 'Online & Digital', budget: '', city: '', location_type: 'Remote' as 'Remote' | 'Di lokasi', gig_type: 'Single' as 'Single' | 'Multi Spot', spots: '1', deadline: '', description: '', is_business: false, business_name: '' })
   const [bidForm, setBidForm] = useState<Record<string, { amount: string; message: string }>>({})
+  const [manualPay, setManualPay] = useState({ juragan: '', jagoan: '', judul: '', nominal: '' })
+  const [proofPreview, setProofPreview] = useState('')
+  const [proofName, setProofName] = useState('')
+  const [manualPayMsg, setManualPayMsg] = useState('')
 
   useEffect(() => {
     if (!supabase) return
@@ -134,6 +138,36 @@ export default function App() {
     setMessages([...messages, m]); setChatText('')
     if (supabase) supabase.from('messages').insert(m)
   }
+  function onProofChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) { setProofPreview(''); setProofName(''); return }
+    setProofName(file.name)
+    const reader = new FileReader()
+    reader.onload = () => setProofPreview(typeof reader.result === 'string' ? reader.result : '')
+    reader.readAsDataURL(file)
+  }
+
+  async function submitManualPayment(e: React.FormEvent) {
+    e.preventDefault()
+    const nominal = Number(manualPay.nominal)
+    if (!manualPay.juragan.trim() || !manualPay.jagoan.trim() || !manualPay.judul.trim() || !nominal || nominal <= 0) {
+      setManualPayMsg('Isi dulu nama Juragan, nama Jagoan, judul gig, sama nominalnya ya.')
+      return
+    }
+    const fee = Math.round(nominal * FEE)
+    const net = nominal - fee
+    const summary = `Konfirmasi pembayaran manual QRIS: Juragan ${manualPay.juragan}, Jagoan ${manualPay.jagoan}, gig "${manualPay.judul}", nominal ${rp(nominal)}, fee platform 15% ${rp(fee)}, Jagoan terima 85% ${rp(net)}${proofName ? `, bukti bayar: ${proofName}` : ''}. Menunggu admin cek uang masuk.`
+    let savedNote = ''
+    if (supabase) {
+      try {
+        const { error } = await supabase.from('messages').insert({ id: 'mp' + Date.now(), gig_id: 'manual-payment', sender: manualPay.juragan, body: summary })
+        savedNote = error ? ' Catatan: konfirmasi belum kesimpan di server, tapi kamu tetap bisa kirim bukti ke admin lewat chat.' : ' Konfirmasi udah kesimpan, admin bakal cek.'
+      } catch {
+        savedNote = ' Catatan: konfirmasi belum kesimpan di server, tapi kamu tetap bisa kirim bukti ke admin lewat chat.'
+      }
+    }
+    setManualPayMsg(`Makasih, konfirmasi pembayaran manualnya udah terkirim. Nominal ${rp(nominal)}, fee 15% ${rp(fee)}, Jagoan terima ${rp(net)} setelah gig selesai. Tunggu admin cek uang masuk dan konfirmasi dana ditahan dulu ya, baru Jagoan mulai kerja.${savedNote}`)
+  }
 
   function withdraw() {
     const amt = Number(withdrawAmount)
@@ -143,6 +177,7 @@ export default function App() {
     setBalance(balance - amt)
     setWithdrawMsg(`Tarik dana ${rp(amt)} ke ${withdrawMethod} diproses (simulasi). Fee Rp2.500, diterima ${rp(amt - fee)}.`)
   }
+
   return (
     <div className="app">
       <header>
@@ -153,7 +188,7 @@ export default function App() {
         <div>{userEmail ? <><span className="muted">{userEmail}</span> <button className="secondary" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
       </header>
       {!supabaseConfigured && <div className="notice">Mode demo lokal: Supabase belum dikonfigurasi. Isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di Vercel, lalu jalankan <code>supabase/schema.sql</code> dan <code>supabase/seed.sql</code> di Supabase SQL Editor. Pembayaran masih simulasi.</div>}
-      {supabaseConfigured && <div className="notice">Terhubung ke Supabase. Pembayaran dan escrow masih simulasi.</div>}
+      {supabaseConfigured && <div className="notice">Terhubung ke Supabase. Pembayaran masih manual lewat admin selama testing, bukan otomatis dari website.</div>}
 
       {tab === 'beranda' && (
         <section>
@@ -227,7 +262,6 @@ export default function App() {
           </div>
         </section>
       )}
-
       {tab === 'chat' && (
         <section className="card"><h2>Chat</h2>
           {chatGig ? <p><b>{chatGig.title}</b></p> : <p className="muted">Pilih gig di Beranda lalu tekan Chat.</p>}
@@ -259,6 +293,45 @@ export default function App() {
         </section>
       )}
 
+      {tab === 'bayar' && (
+        <section className="card manual-pay">
+          <h2>Bayar Manual</h2>
+          <p>Pembayaran masih manual lewat admin selama testing, bukan otomatis dari website. Jangan transfer sebelum sepakat harga dan dapat kode QRIS dari admin ya.</p>
+          <ol className="manual-steps">
+            <li>Juragan &amp; Jagoan sepakat harga di chat.</li>
+            <li>Admin kirim kode QRIS admin lewat chat (QRIS tidak dipajang publik).</li>
+            <li>Juragan scan QRIS dan bayar sesuai nominal gig.</li>
+            <li>Upload bukti bayar di halaman ini.</li>
+            <li>Admin cek uang masuk dan konfirmasi dana ditahan, Jagoan mulai kerja.</li>
+            <li>Selesai, admin transfer 85% ke Jagoan, 15% fee platform.</li>
+          </ol>
+          <form onSubmit={submitManualPayment}>
+            <label>Nama Juragan</label>
+            <input required value={manualPay.juragan} onChange={e => setManualPay({ ...manualPay, juragan: e.target.value })} placeholder="Nama kamu sebagai Juragan" />
+            <label>Nama Jagoan</label>
+            <input required value={manualPay.jagoan} onChange={e => setManualPay({ ...manualPay, jagoan: e.target.value })} placeholder="Nama Jagoan yang ngerjain" />
+            <label>Judul gig</label>
+            <input required value={manualPay.judul} onChange={e => setManualPay({ ...manualPay, judul: e.target.value })} placeholder="Contoh: Antrein tiket konser di GBK" />
+            <label>Nominal gig (Rp)</label>
+            <input required type="number" min={1} value={manualPay.nominal} onChange={e => setManualPay({ ...manualPay, nominal: e.target.value })} placeholder="Contoh: 100000" />
+            {Number(manualPay.nominal) > 0 && (
+              <div className="fee-box">
+                <p>Nominal gig: <b>{rp(Number(manualPay.nominal))}</b></p>
+                <p>Fee platform 15%: {rp(Math.round(Number(manualPay.nominal) * FEE))}</p>
+                <p>Jagoan terima 85%: <b className="price">{rp(Number(manualPay.nominal) - Math.round(Number(manualPay.nominal) * FEE))}</b></p>
+              </div>
+            )}
+            <label>Upload bukti bayar</label>
+            <input type="file" accept="image/*" onChange={onProofChange} />
+            {proofName && <p className="muted">Bukti: {proofName}</p>}
+            {proofPreview && <img className="proof-preview" src={proofPreview} alt="Preview bukti bayar" />}
+            <button type="submit">Kirim Konfirmasi Pembayaran</button>
+          </form>
+          {manualPayMsg && <p className="manual-success">{manualPayMsg}</p>}
+          <p className="muted">Bukti yang kamu pilih cuma ditampilin sebagai preview di sini, nggak di-upload ke server. Tetap kirim bukti aslinya ke admin lewat chat ya, biar admin bisa cek uangnya masuk.</p>
+        </section>
+      )}
+
       {tab === 'akun' && (
         <section className="card"><h2>Masuk / Daftar</h2><p className="muted">Login dengan Supabase Auth (email + password).</p>
           <label>Email</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} />
@@ -271,7 +344,7 @@ export default function App() {
       )}
 
       <nav className="bottom">
-        {([['beranda', 'Beranda'], ['pasang', 'Pasang Gig'], ['panggil', 'Panggil'], ['chat', 'Chat'], ['gigsaya', 'Gig Saya'], ['wallet', 'Wallet']] as const).map(([k, label]) => (
+        {([['beranda', 'Beranda'], ['pasang', 'Pasang Gig'], ['panggil', 'Panggil'], ['chat', 'Chat'], ['bayar', 'Bayar'], ['gigsaya', 'Gig Saya'], ['wallet', 'Wallet']] as const).map(([k, label]) => (
           <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>
         ))}
       </nav>
