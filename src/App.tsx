@@ -14,6 +14,7 @@ type Gig = {
 type Bid = { id: string; gig_id: string; bidder: string; amount: number; message: string; status?: string }
 type Worker = { id: string; name: string; headline: string; skills: string[]; rate: number; rating: number; completed: number; portfolio: string }
 type ChatMsg = { id: string; gig_id: string; sender: string; body: string; created_at: string }
+type Payment = { id: string; gig_id: string; juragan_email: string; jagoan_email: string; nominal: number; fee: number; net: number; status: string; unique_code?: number; transfer_amount?: number; expires_at?: string; proof_hash?: string }
 
 const CATEGORIES = ['Semua', 'Antre & Titip', 'Teman Aktivitas', 'Bantu Harian', 'Online & Digital', 'Foto & Konten', 'Hewan & Tumbuhan', 'Fisik', 'Desain Grafis']
 
@@ -72,6 +73,10 @@ export default function App() {
   const [proofName, setProofName] = useState('')
   const [manualPayMsg, setManualPayMsg] = useState('')
   const [panggilMsg, setPanggilMsg] = useState('')
+  const [proofFile, setProofFile] = useState<File | null>(null)
+  const [createdPayment, setCreatedPayment] = useState<Payment | null>(null)
+  const [adminPayments, setAdminPayments] = useState<Payment[]>([])
+  const [adminMsg, setAdminMsg] = useState('')
 
   useEffect(() => {
     if (!supabase) return
@@ -138,7 +143,7 @@ export default function App() {
   async function logout() {
     await supabase?.auth.signOut()
     setUserEmail(''); setBids([]); setMessages([]); setMyGigIds([]); setBalance(0)
-    setPassword(''); setAuthMsg(''); setBidForm({}); setSearch(''); setSkillFilter(''); setPanggilMsg(''); setManualPayMsg(''); setProofPreview(''); setProofName(''); setChatGig(null); setChatText(''); setConfirmBid(null); setSelectedBidId('')
+    setPassword(''); setAuthMsg(''); setBidForm({}); setSearch(''); setSkillFilter(''); setPanggilMsg(''); setManualPayMsg(''); setProofPreview(''); setProofName(''); setProofFile(null); setCreatedPayment(null); setAdminPayments([]); setAdminMsg(''); setChatGig(null); setChatText(''); setConfirmBid(null); setSelectedBidId('')
   }
 
   async function postGig(e: React.FormEvent) {
@@ -198,25 +203,44 @@ export default function App() {
 
   function onProofChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
-    if (!file) { setProofPreview(''); setProofName(''); return }
+    if (!file) { setProofPreview(''); setProofName(''); setProofFile(null); setCreatedPayment(null); setAdminPayments([]); setAdminMsg(''); return }
     setProofName(file.name)
     const reader = new FileReader()
     reader.onload = () => setProofPreview(typeof reader.result === 'string' ? reader.result : '')
     reader.readAsDataURL(file)
   }
 
+  async function proofHash() {
+    if (!proofFile) return null
+    const buf = await crypto.subtle.digest('SHA-256', await proofFile.arrayBuffer())
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('')
+  }
   async function submitManualPayment(e: React.FormEvent) {
     e.preventDefault()
     if (!userEmail) { setManualPayMsg('Masuk dulu ya sebagai Juragan.'); return }
-    if (!selectedBid || !selectedGig) { setManualPayMsg('Belum ada penawaran masuk di kerjaan kamu. Bayar manual cuma bisa buat kerjaan kamu yang sudah ada penawarannya.'); return }
-    const nominal = selectedBid.amount
-    const fee = Math.round(nominal * FEE)
-    const net = nominal - fee
+    if (!selectedBid || !selectedGig) { setManualPayMsg('Belum ada penawaran diterima.'); return }
+    const nominal = selectedBid.amount; const fee = Math.round(nominal * FEE); const net = nominal - fee
     if (supabase) {
-      const { error } = await supabase.from('manual_payments').insert({ id: 'mp' + Date.now(), gig_id: selectedGig.id, bid_id: selectedBid.id, juragan_email: userEmail, jagoan_email: selectedBid.bidder, nominal, fee, net, status: 'pending_admin' })
+      const hash = await proofHash()
+      const { data, error } = await supabase.from('manual_payments').insert({ id: 'mp' + Date.now(), gig_id: selectedGig.id, bid_id: selectedBid.id, juragan_email: userEmail, jagoan_email: selectedBid.bidder, nominal, fee, net, status: 'pending_admin', proof_hash: hash }).select().single()
       if (error) { setManualPayMsg('Gagal simpan konfirmasi: ' + error.message); return }
+      setCreatedPayment(data as Payment)
+      setManualPayMsg(`Instruksi bayar dibuat. Transfer tepat ${rp((data as Payment).transfer_amount ?? nominal)} (sudah termasuk kode unik ${(data as Payment).unique_code}) sebelum ${(data as Payment).expires_at ? new Date((data as Payment).expires_at as string).toLocaleString('id-ID') : '2 jam'}. Admin cek mutasi sesuai nominal unik itu. Jagoan mulai kerja hanya setelah status Dana Masuk.`)
+      return
     }
-    setManualPayMsg(`Konfirmasi pembayaran manual tercatat di server. Kerjaan ${selectedGig.title}, nominal ${rp(nominal)}, fee 15% ${rp(fee)}, Jagoan terima ${rp(net)} setelah kerjaan selesai. Kirim bukti bayar aslinya ke admin lewat chat ya, admin cek uang masuk dulu sebelum Jagoan mulai kerja.`)
+    setManualPayMsg('Mode demo, pembayaran tidak tercatat.')
+  }
+  async function loadAdmin() {
+    if (!supabase) return
+    const { data, error } = await supabase.rpc('admin_list_payments')
+    if (error) { setAdminMsg('Dashboard ini khusus admin. ' + error.message); setAdminPayments([]); return }
+    setAdminPayments((data ?? []) as Payment[]); setAdminMsg('')
+  }
+  async function setPaymentStatus(id: string, status: string) {
+    if (!supabase) return
+    const { error } = await supabase.rpc('admin_set_payment_status', { p_payment_id: id, p_status: status })
+    if (error) { setAdminMsg('Gagal ubah status: ' + error.message); return }
+    loadAdmin()
   }
 
   function withdraw() {
@@ -361,7 +385,7 @@ export default function App() {
           <ol className="manual-steps">
             <li>Juragan &amp; Jagoan sepakat harga di chat.</li>
             <li>Admin kirim kode QRIS admin lewat chat (QRIS tidak dipajang publik).</li>
-            <li>Juragan scan QRIS dan bayar sesuai nominal kerjaan.</li>
+            <li>Juragan scan QRIS dan bayar tepat nominal unik dari instruksi bayar.</li>
             <li>Upload bukti bayar di halaman ini.</li>
             <li>Admin cek uang masuk dan konfirmasi dana ditahan, Jagoan mulai kerja.</li>
             <li>Selesai, admin transfer 85% ke Jagoan, 15% fee platform.</li>
@@ -394,7 +418,21 @@ export default function App() {
             <button type="submit">Kirim Konfirmasi Pembayaran</button>
           </form>)}
           {manualPayMsg && <p className="manual-success">{manualPayMsg}</p>}
-          <p className="muted">Bukti yang kamu pilih cuma ditampilin sebagai preview di sini, nggak di-upload ke server. Tetap kirim bukti aslinya ke admin lewat chat ya, biar admin bisa cek uangnya masuk.</p>
+          <p className="muted">Sidik jari bukti bayar dicatat server supaya bukti yang sama nggak bisa dipakai dua kali. Tetap kirim bukti aslinya ke admin lewat chat, admin cek mutasi resmi sesuai nominal unik.</p>
+        </section>
+      )}
+
+      {tab === 'admin' && (
+        <section className="card"><h2>Dashboard Admin</h2>
+          <p className="muted">Khusus akun admin. Cocokkan nominal unik dengan mutasi resmi, bukan screenshot.</p>
+          <button onClick={loadAdmin}>Muat Pembayaran</button>
+          {adminMsg && <p>{adminMsg}</p>}
+          {adminPayments.map(p => <div key={p.id} className="gig"><h3>{rp(p.transfer_amount ?? p.nominal)} · {p.status}</h3>
+            <p className="muted">Juragan {p.juragan_email} · Jagoan {p.jagoan_email} · Nominal {rp(p.nominal)} · Kode {p.unique_code} · Payout {rp(p.net)} · Bukti {p.proof_hash ? 'ada' : 'belum'}</p>
+            {p.status === 'pending_admin' && <><button onClick={() => setPaymentStatus(p.id, 'funds_held')}>Dana Masuk</button>{' '}<button className="secondary" onClick={() => setPaymentStatus(p.id, 'rejected')}>Tolak</button></>}
+            {p.status === 'funds_held' && <button onClick={() => setPaymentStatus(p.id, 'completed')}>Kerjaan Selesai</button>}
+            {p.status === 'completed' && <button onClick={() => setPaymentStatus(p.id, 'payout_done')}>Payout Sudah Ditransfer</button>}
+          </div>)}
         </section>
       )}
 
@@ -411,7 +449,7 @@ export default function App() {
       )}
 
       <nav className="bottom">
-        {([['beranda', 'Beranda'], ['pasang', 'Pasang Kerjaan'], ['panggil', 'Panggil'], ['chat', 'Chat'], ['bayar', 'Bayar'], ['gigsaya', 'Kerjaan Saya'], ['wallet', 'Wallet']] as const).map(([k, label]) => (
+        {([['beranda', 'Beranda'], ['pasang', 'Pasang Kerjaan'], ['panggil', 'Panggil'], ['chat', 'Chat'], ['bayar', 'Bayar'], ['gigsaya', 'Kerjaan Saya'], ['wallet', 'Wallet'], ['admin', 'Admin']] as const).map(([k, label]) => (
           <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>
         ))}
       </nav>
