@@ -14,6 +14,7 @@ type Gig = {
 type Bid = { id: string; gig_id: string; bidder: string; amount: number; message: string; status?: string }
 type Worker = { id: string; name: string; headline: string; skills: string[]; rate: number; rating: number; completed: number; portfolio: string }
 type ChatMsg = { id: string; gig_id: string; sender: string; body: string; created_at: string }
+type UserProfile = { email: string; user_no: number; username: string; display_name?: string }
 type Payment = { id: string; gig_id: string; juragan_email: string; jagoan_email: string; nominal: number; fee: number; net: number; status: string; unique_code?: number; transfer_amount?: number; expires_at?: string; proof_hash?: string }
 
 const CATEGORIES = ['Semua', 'Antre & Titip', 'Teman Aktivitas', 'Bantu Harian', 'Online & Digital', 'Foto & Konten', 'Hewan & Tumbuhan', 'Fisik', 'Desain Grafis']
@@ -78,6 +79,11 @@ export default function App() {
   const [adminPayments, setAdminPayments] = useState<Payment[]>([])
   const [adminMsg, setAdminMsg] = useState('')
   const [notice, setNotice] = useState('')
+  const [profiles, setProfiles] = useState<UserProfile[]>([])
+  const [username, setUsername] = useState('')
+  const [displayName, setDisplayName] = useState('')
+  const [adminSearch, setAdminSearch] = useState('')
+  const [isAdmin, setIsAdmin] = useState(false)
 
   useEffect(() => {
     if (!supabase) return
@@ -101,9 +107,13 @@ export default function App() {
     if (userEmail) supabase.rpc('my_gig_ids').then(({ data }) => { if (data) setMyGigIds(data as string[]) }); else setMyGigIds([])
     supabase.from('worker_profiles').select('*').then(({ data }) => { if (data?.length) setWorkers(data as Worker[]) })
     supabase.from('bids').select('*').order('created_at', { ascending: true }).then(({ data }) => { if (data) setBids(data as Bid[]) })
+    if (userEmail) supabase.rpc('is_admin').then(({ data }) => setIsAdmin(!!data)); else setIsAdmin(false)
+    if (userEmail) supabase.rpc('list_user_profiles').then(({ data }) => { if (data) setProfiles(data as UserProfile[]) })
     supabase.from('messages').select('*').order('created_at', { ascending: true }).then(({ data }) => { if (data) setMessages(data as ChatMsg[]) })
   }, [userEmail])
 
+  const profileLabel = (email: string) => { const p = profiles.find(x => x.email === email); return p ? `@${p.username} · 19K-${String(p.user_no).padStart(6, '0')}` : email }
+  const myProfile = profiles.find(p => p.email === userEmail)
   const myGigs = gigs.filter(g => myGigIds.includes(g.id) || (!!userEmail && g.poster_email === userEmail))
 
   const payableBids = bids.filter(b => myGigIds.includes(b.gig_id) && b.status === 'accepted')
@@ -204,8 +214,9 @@ export default function App() {
 
   function onProofChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
-    if (!file) { setProofPreview(''); setProofName(''); setProofFile(null); setCreatedPayment(null); setAdminPayments([]); setAdminMsg(''); return }
-    setProofName(file.name)
+    if (!file) { setProofPreview(''); setProofName(''); setProofFile(null); return }
+    if (file.size > 5*1024*1024) { alert('Bukti maksimal 5 MB.'); return }
+    setProofFile(file); setProofName(file.name)
     const reader = new FileReader()
     reader.onload = () => setProofPreview(typeof reader.result === 'string' ? reader.result : '')
     reader.readAsDataURL(file)
@@ -244,6 +255,12 @@ export default function App() {
     loadAdmin()
   }
 
+  async function saveProfile() {
+    if (!supabase) return
+    const { data, error } = await supabase.rpc('upsert_my_profile', { p_username: username, p_display_name: displayName })
+    if (error) { setNotice('Gagal simpan profil: ' + error.message); return }
+    const p = (data as UserProfile[])[0]; setProfiles([...profiles.filter(x => x.email !== p.email), p]); setNotice(`Profil tersimpan: @${p.username} · 19K-${String(p.user_no).padStart(6, '0')}`)
+  }
   function withdraw() {
     const amt = Number(withdrawAmount)
     if (amt < 25000) { setWithdrawMsg('Minimal tarik dana Rp25.000 (simulasi).'); return }
@@ -293,7 +310,7 @@ export default function App() {
               <button onClick={() => placeBid(g)}>Ajukan Penawaran</button>{' '}
               <button className="secondary" onClick={() => { setChatGig(g); setTab('chat') }}>Chat</button>
               {bids.filter(b => b.gig_id === g.id).map(b => (
-                <div key={b.id} className="fee-box"><b>{b.bidder}</b> menawar {rp(b.amount)} — {b.message} {b.status === 'accepted' ? <span className="badge">Diterima</span> : null}
+                <div key={b.id} className="fee-box"><b>{profileLabel(b.bidder)}</b> menawar {rp(b.amount)} — {b.message} {b.status === 'accepted' ? <span className="badge">Diterima</span> : null}
                   {myGigIds.includes(g.id) && b.status !== 'accepted' && <><br /><button className="yellow" onClick={() => setConfirmBid(b)}>Terima penawaran ini</button></>}</div>
               ))}
             </article>))}
@@ -352,7 +369,7 @@ export default function App() {
             {gigs.map(g => <option key={g.id} value={g.id}>{g.title}</option>)}
           </select>
           {chatGig ? <p><b>{chatGig.title}</b></p> : <p className="muted">Pilih kerjaan di atas, atau di Beranda lalu tekan Chat.</p>}
-          {messages.filter(m => m.gig_id === chatGig?.id).map(m => <div className="chat-msg" key={m.id}><b>{m.sender}:</b> {m.body}</div>)}
+          {messages.filter(m => m.gig_id === chatGig?.id).map(m => <div className="chat-msg" key={m.id}><b>{profileLabel(m.sender)}:</b> {m.body}</div>)}
           <input placeholder="Tulis pesan…" value={chatText} onChange={e => setChatText(e.target.value)} />
           <button onClick={sendChat}>Kirim</button>
         </section>
@@ -396,7 +413,7 @@ export default function App() {
           <form onSubmit={submitManualPayment}>
             <label>Pilih penawaran yang mau dibayar</label>
             <select value={selectedBid?.id ?? ''} onChange={e => setSelectedBidId(e.target.value)}>
-              {payableBids.map(b => { const g = gigs.find(x => x.id === b.gig_id); return <option key={b.id} value={b.id}>{g?.title} — {b.bidder} — {rp(b.amount)}</option> })}
+              {payableBids.map(b => { const g = gigs.find(x => x.id === b.gig_id); return <option key={b.id} value={b.id}>{g?.title} — {profileLabel(b.bidder)} — {rp(b.amount)}</option> })}
             </select>
             <label>Juragan (otomatis dari akun kamu)</label>
             <input readOnly value={userEmail} />
@@ -424,13 +441,13 @@ export default function App() {
         </section>
       )}
 
-      {tab === 'admin' && (
+      {tab === 'admin' && isAdmin && (
         <section className="card"><h2>Dashboard Admin</h2>
           <p className="muted">Khusus akun admin. Cocokkan nominal unik dengan mutasi resmi, bukan screenshot.</p>
-          <button onClick={loadAdmin}>Muat Pembayaran</button>
+          <input placeholder="Cari username, ID, email, nominal" value={adminSearch} onChange={e => setAdminSearch(e.target.value)} /><button onClick={loadAdmin}>Muat Pembayaran</button>
           {adminMsg && <p>{adminMsg}</p>}
-          {adminPayments.map(p => <div key={p.id} className="gig"><h3>{rp(p.transfer_amount ?? p.nominal)} · {p.status}</h3>
-            <p className="muted">Juragan {p.juragan_email} · Jagoan {p.jagoan_email} · Nominal {rp(p.nominal)} · Kode {p.unique_code} · Payout {rp(p.net)} · Bukti {p.proof_hash ? 'ada' : 'belum'}</p>
+          {adminPayments.filter(p => JSON.stringify(p).toLowerCase().includes(adminSearch.toLowerCase()) || profileLabel(p.juragan_email).toLowerCase().includes(adminSearch.toLowerCase()) || profileLabel(p.jagoan_email).toLowerCase().includes(adminSearch.toLowerCase())).map(p => <div key={p.id} className="gig"><h3>{rp(p.transfer_amount ?? p.nominal)} · {p.status === 'pending_admin' ? 'Menunggu pembayaran' : p.status === 'funds_held' ? 'Dana masuk' : p.status === 'completed' ? 'Kerjaan selesai' : p.status === 'payout_done' ? 'Payout terkirim' : p.status}</h3>
+            <p className="muted">Juragan {profileLabel(p.juragan_email)} ({p.juragan_email}) · Jagoan {profileLabel(p.jagoan_email)} ({p.jagoan_email}) · Nominal {rp(p.nominal)} · Kode {p.unique_code} · Payout {rp(p.net)} · Bukti {p.proof_hash ? 'ada' : 'belum'}</p>
             {p.status === 'pending_admin' && <><button onClick={() => setPaymentStatus(p.id, 'funds_held')}>Dana Masuk</button>{' '}<button className="secondary" onClick={() => setPaymentStatus(p.id, 'rejected')}>Tolak</button></>}
             {p.status === 'funds_held' && <button onClick={() => setPaymentStatus(p.id, 'completed')}>Kerjaan Selesai</button>}
             {p.status === 'completed' && <button onClick={() => setPaymentStatus(p.id, 'payout_done')}>Payout Sudah Ditransfer</button>}
@@ -439,7 +456,11 @@ export default function App() {
       )}
 
       {tab === 'akun' && (userEmail ? (
-        <section className="card"><h2>Akun Saya</h2><p>Sedang masuk sebagai <b>{userEmail}</b></p><button className="secondary" onClick={logout}>Keluar</button></section>
+        <section className="card"><h2>Akun Saya</h2><p>Sedang masuk sebagai <b>{userEmail}</b></p>
+          {myProfile ? <p>Username <b>@{myProfile.username}</b> · ID <b>19K-{String(myProfile.user_no).padStart(6, '0')}</b></p> : <p className="muted">Buat username biar gampang dicari admin dan pengguna lain.</p>}
+          <label>Username</label><input value={username} onChange={e => setUsername(e.target.value.toLowerCase())} placeholder="contoh: andi_jakarta" />
+          <label>Nama tampilan</label><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Nama kamu" />
+          <button onClick={saveProfile}>Simpan Profil</button>{' '}<button className="secondary" onClick={logout}>Keluar</button></section>
       ) : (
         <section className="card"><h2>Masuk / Daftar</h2><p className="muted">Masuk atau daftar pakai email dan password.</p>
           <label>Email</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} />
@@ -452,7 +473,7 @@ export default function App() {
       ))}
 
       <nav className="bottom">
-        {([['beranda', 'Beranda'], ['pasang', 'Pasang Kerjaan'], ['panggil', 'Panggil'], ['chat', 'Chat'], ['bayar', 'Bayar'], ['gigsaya', 'Kerjaan Saya'], ['wallet', 'Wallet'], ['admin', 'Admin']] as const).map(([k, label]) => (
+        {([['beranda', 'Beranda'], ['pasang', 'Pasang Kerjaan'], ['panggil', 'Panggil'], ['chat', 'Chat'], ['bayar', 'Bayar'], ['gigsaya', 'Kerjaan Saya'], ['wallet', 'Wallet'], ...(isAdmin ? [['admin', 'Admin']] as const : [])] as const).map(([k, label]) => (
           <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>
         ))}
       </nav>
