@@ -1,0 +1,280 @@
+import { useEffect, useMemo, useState } from 'react'
+import { supabase, supabaseConfigured } from './supabaseClient'
+
+/* Logo: thin yellow "1" connected to a green "9" shaped as a work helmet.
+   Rendered as text here so it works everywhere without an image asset. */
+const FEE = 0.15 // 15% flat; worker receives 85%. Hidden on the feed, shown only at bid acceptance.
+
+type Gig = {
+  id: string; title: string; category: string; budget: number; city: string;
+  location_type: 'Remote' | 'Di lokasi'; gig_type: 'Single' | 'Multi Spot';
+  spots: number; filled: number; deadline: string; description: string;
+  is_business?: boolean; business_name?: string; created_at: string;
+}
+type Bid = { id: string; gig_id: string; bidder: string; amount: number; message: string }
+type Worker = { id: string; name: string; headline: string; skills: string[]; rate: number; rating: number; completed: number; portfolio: string }
+type ChatMsg = { id: string; gig_id: string; sender: string; body: string; created_at: string }
+
+const CATEGORIES = ['Semua', 'Antre & Titip', 'Teman Aktivitas', 'Bantu Harian', 'Online & Digital', 'Foto & Konten', 'Hewan & Tumbuhan', 'Fisik', 'Desain Grafis']
+
+const SEED_GIGS: Gig[] = [
+  { id: 'g1', title: 'Antrein tiket konser di GBK, aku lagi di kantor', category: 'Antre & Titip', budget: 150000, city: 'Jakarta / Senayan', location_type: 'Di lokasi', gig_type: 'Single', spots: 1, filled: 0, deadline: '2026-12-20', description: 'Antre dari jam 8 pagi, tiket sudah dibayar online.', created_at: '2026-12-08' },
+  { id: 'g2', title: 'Temenin makan sate di Blok M, traktiran aku', category: 'Teman Aktivitas', budget: 100000, city: 'Jakarta / Blok M', location_type: 'Di lokasi', gig_type: 'Single', spots: 1, filled: 0, deadline: '2026-12-15', description: 'Temenin makan siang, ngobrol santai.', created_at: '2026-12-08' },
+  { id: 'g3', title: 'Rapiin feed Instagram jualan batik aku', category: 'Online & Digital', budget: 250000, city: 'Remote', location_type: 'Remote', gig_type: 'Single', spots: 1, filled: 0, deadline: '2026-12-18', description: '9 grid rapi, tone warna batik.', created_at: '2026-12-07' },
+  { id: 'g4', title: 'Fotoin outfit buat konten OOTD di Braga', category: 'Foto & Konten', budget: 75000, city: 'Bandung / Braga', location_type: 'Di lokasi', gig_type: 'Single', spots: 1, filled: 0, deadline: '2026-12-14', description: 'Foto OOTD 20 shot, edit ringan.', created_at: '2026-12-07' },
+  { id: 'g5', title: 'Bantu cari kucing hilang di sekitar Tembalang', category: 'Hewan & Tumbuhan', budget: 200000, city: 'Semarang / Tembalang', location_type: 'Di lokasi', gig_type: 'Single', spots: 1, filled: 0, deadline: '2026-12-16', description: 'Kucing oren, kalung merah.', created_at: '2026-12-06' },
+  { id: 'g6', title: 'Dicari Staff Harian Kitchen — Dapur Nusantara, 10 spot', category: 'Fisik', budget: 75000, city: 'Jakarta', location_type: 'Di lokasi', gig_type: 'Multi Spot', spots: 10, filled: 3, deadline: '2026-12-22', description: 'Staff harian kitchen, shift 8 jam, makan siang ditanggung.', is_business: true, business_name: 'Dapur Nusantara', created_at: '2026-12-08' },
+]
+
+export const SEED_WORKERS: Worker[] = [
+  { id: 'w1', name: 'Andi', headline: 'Fotografer & videografer acara', skills: ['Fotografi', 'Video Editing'], rate: 150000, rating: 4.9, completed: 42, portfolio: 'Prewedding, event, produk UMKM.' },
+  { id: 'w2', name: 'Bima', headline: 'Desainer grafis, logo & feed', skills: ['Desain Grafis', 'Branding'], rate: 120000, rating: 4.8, completed: 35, portfolio: 'Logo, feed Instagram, poster.' },
+  { id: 'w3', name: 'Raka', headline: 'Fotografer OOTD & produk', skills: ['Fotografi', 'Foto & Konten'], rate: 100000, rating: 4.9, completed: 51, portfolio: 'OOTD Braga, foto produk, lookbook.' },
+  { id: 'w4', name: 'Tia', headline: 'Admin online & input data', skills: ['Online & Digital', 'Admin'], rate: 80000, rating: 4.7, completed: 28, portfolio: 'Input data, kelola marketplace.' },
+  { id: 'w5', name: 'Nadia', headline: 'Antre & titip beli, Jabodetabek', skills: ['Antre & Titip', 'Titip Beli'], rate: 75000, rating: 4.8, completed: 63, portfolio: 'Antre tiket, titip oleh-oleh.' },
+  { id: 'w6', name: 'Sari', headline: 'Teman aktivitas & pendamping acara', skills: ['Teman Aktivitas', 'Nemenin'], rate: 90000, rating: 4.9, completed: 47, portfolio: 'Pendamping kondangan, teman jalan.' },
+  { id: 'w7', name: 'Dodi', headline: 'Tukang serabutan & bantu pindahan', skills: ['Fisik', 'Bantu Harian'], rate: 100000, rating: 4.6, completed: 31, portfolio: 'Pindahan, rakit furnitur, bersih-bersih.' },
+]
+
+const rp = (n: number) => 'Rp' + n.toLocaleString('id-ID')
+const MIN_PRICE: Record<string, number> = { 'Online & Digital': 25000, 'Antre & Titip': 25000 }
+
+export default function App() {
+  const [tab, setTab] = useState('beranda')
+  const [gigs, setGigs] = useState<Gig[]>(SEED_GIGS)
+  const [workers, setWorkers] = useState<Worker[]>(SEED_WORKERS)
+  const [bids, setBids] = useState<Bid[]>([])
+  const [messages, setMessages] = useState<ChatMsg[]>([])
+  const [myGigs, setMyGigs] = useState<Gig[]>([])
+  const [balance, setBalance] = useState(0)
+  const [userEmail, setUserEmail] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [authMsg, setAuthMsg] = useState('')
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState('Semua')
+  const [sort, setSort] = useState('Rekomendasi')
+  const [gigType, setGigType] = useState('Semua')
+  const [locType, setLocType] = useState('Semua')
+  const [skillFilter, setSkillFilter] = useState('')
+  const [confirmBid, setConfirmBid] = useState<Bid | null>(null)
+  const [chatGig, setChatGig] = useState<Gig | null>(null)
+  const [chatText, setChatText] = useState('')
+  const [withdrawAmount, setWithdrawAmount] = useState('')
+  const [withdrawMethod, setWithdrawMethod] = useState('DANA')
+  const [withdrawMsg, setWithdrawMsg] = useState('')
+  const [newGig, setNewGig] = useState({ title: '', category: 'Online & Digital', budget: '', city: '', location_type: 'Remote' as 'Remote' | 'Di lokasi', gig_type: 'Single' as 'Single' | 'Multi Spot', spots: '1', deadline: '', description: '', is_business: false, business_name: '' })
+  const [bidForm, setBidForm] = useState<Record<string, { amount: string; message: string }>>({})
+
+  useEffect(() => {
+    if (!supabase) return
+    supabase.from('gigs').select('*').order('created_at', { ascending: false }).then(({ data }) => { if (data?.length) setGigs(data as Gig[]) })
+    supabase.from('worker_profiles').select('*').then(({ data }) => { if (data?.length) setWorkers(data as Worker[]) })
+    supabase.auth.getSession().then(({ data }) => setUserEmail(data.session?.user.email ?? ''))
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setUserEmail(s?.user.email ?? ''))
+    return () => sub.subscription.unsubscribe()
+  }, [])
+
+  const filtered = useMemo(() => {
+    let list = gigs.filter(g =>
+      (category === 'Semua' || g.category === category) &&
+      (gigType === 'Semua' || g.gig_type === gigType) &&
+      (locType === 'Semua' || g.location_type === locType) &&
+      (g.title + g.description + g.city).toLowerCase().includes(search.toLowerCase()))
+    if (sort === 'Bayaran tertinggi') list = [...list].sort((a, b) => b.budget - a.budget)
+    else if (sort === 'Deadline terdekat') list = [...list].sort((a, b) => a.deadline.localeCompare(b.deadline))
+    else if (sort === 'Terbaru') list = [...list].sort((a, b) => b.created_at.localeCompare(a.created_at))
+    return list
+  }, [gigs, search, category, sort, gigType, locType])
+
+  const filteredWorkers = workers.filter(w =>
+    (w.name + w.headline + w.skills.join(' ')).toLowerCase().includes(skillFilter.toLowerCase()))
+
+  async function handleAuth(mode: 'login' | 'register') {
+    if (!supabase) { setAuthMsg('Supabase belum dikonfigurasi. Isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di Vercel.'); return }
+    const fn = mode === 'login' ? supabase.auth.signInWithPassword : supabase.auth.signUp
+    const { error } = await fn({ email, password })
+    setAuthMsg(error ? error.message : mode === 'login' ? 'Berhasil masuk.' : 'Akun dibuat. Cek email untuk konfirmasi bila diminta.')
+  }
+  function logout() { supabase?.auth.signOut(); setUserEmail('') }
+
+  async function postGig(e: React.FormEvent) {
+    e.preventDefault()
+    const budget = Number(newGig.budget)
+    const min = MIN_PRICE[newGig.category] ?? 20000
+    if (budget < min) { alert(`Budget minimal ${rp(min)} untuk kategori ini.`); return }
+    const gig: Gig = { id: 'g' + Date.now(), title: newGig.title, category: newGig.category, budget, city: newGig.city || 'Remote', location_type: newGig.location_type, gig_type: newGig.gig_type, spots: Number(newGig.spots) || 1, filled: 0, deadline: newGig.deadline || '2026-12-31', description: newGig.description, is_business: newGig.is_business, business_name: newGig.business_name, created_at: new Date().toISOString().slice(0, 10) }
+    setGigs([gig, ...gigs]); setMyGigs([gig, ...myGigs])
+    if (supabase) await supabase.from('gigs').insert(gig)
+    setTab('beranda')
+  }
+
+  async function placeBid(gig: Gig) {
+    const f = bidForm[gig.id] || { amount: '', message: '' }
+    const amount = Number(f.amount)
+    const min = MIN_PRICE[gig.category] ?? 20000
+    if (!amount || amount < min) { alert(`Bid minimal ${rp(min)}.`); return }
+    const bid: Bid = { id: 'b' + Date.now(), gig_id: gig.id, bidder: userEmail || 'Kamu', amount, message: f.message }
+    setBids([...bids, bid])
+    if (supabase) await supabase.from('bids').insert(bid)
+    alert('Bid terkirim.')
+  }
+
+  function acceptBid(bid: Bid) {
+    const fee = Math.round(bid.amount * FEE)
+    const net = bid.amount - fee
+    setBalance(balance + net)
+    setConfirmBid(null)
+    alert(`Bid diterima. Dana ditahan (escrow, simulasi). Pekerja menerima ${rp(net)} setelah selesai (fee 15%: ${rp(fee)}).`)
+  }
+
+  function sendChat() {
+    if (!chatGig || !chatText.trim()) return
+    const m: ChatMsg = { id: 'm' + Date.now(), gig_id: chatGig.id, sender: userEmail || 'Kamu', body: chatText, created_at: new Date().toISOString() }
+    setMessages([...messages, m]); setChatText('')
+    if (supabase) supabase.from('messages').insert(m)
+  }
+
+  function withdraw() {
+    const amt = Number(withdrawAmount)
+    if (amt < 25000) { setWithdrawMsg('Minimal tarik dana Rp25.000 (simulasi).'); return }
+    if (amt > balance) { setWithdrawMsg('Saldo tidak cukup (simulasi).'); return }
+    const fee = 2500
+    setBalance(balance - amt)
+    setWithdrawMsg(`Tarik dana ${rp(amt)} ke ${withdrawMethod} diproses (simulasi). Fee Rp2.500, diterima ${rp(amt - fee)}.`)
+  }
+  return (
+    <div className="app">
+      <header>
+        <div className="logo">
+          <span className="logo-mark" aria-label="Logo 19JutaKerja: angka 1 kuning tipis menyambung ke angka 9 hijau berbentuk helm kerja"><span className="one">1</span><span className="nine">9</span></span>
+          <span>19JutaKerja<small>Kerja Ada, Cuan Ada</small></span>
+        </div>
+        <div>{userEmail ? <><span className="muted">{userEmail}</span> <button className="secondary" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
+      </header>
+      {!supabaseConfigured && <div className="notice">Mode demo lokal: Supabase belum dikonfigurasi. Isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di Vercel, lalu jalankan <code>supabase/schema.sql</code> dan <code>supabase/seed.sql</code> di Supabase SQL Editor. Pembayaran masih simulasi.</div>}
+      {supabaseConfigured && <div className="notice">Terhubung ke Supabase. Pembayaran dan escrow masih simulasi.</div>}
+
+      {tab === 'beranda' && (
+        <section>
+          <div className="card"><h2>Beranda / Explore</h2><p className="muted">Aman &amp; nyaman buat explore dulu. Cari gig, ajukan bid, chat, dan dana ditahan sampai kerja selesai.</p>
+            <div className="toolbar">
+              <input placeholder="Cari gig, keahlian, atau kota" value={search} onChange={e => setSearch(e.target.value)} />
+              <select value={category} onChange={e => setCategory(e.target.value)}>{CATEGORIES.map(c => <option key={c}>{c}</option>)}</select>
+              <select value={sort} onChange={e => setSort(e.target.value)}>{['Rekomendasi', 'Terbaru', 'Bayaran tertinggi', 'Deadline terdekat'].map(s => <option key={s}>{s}</option>)}</select>
+              <select value={gigType} onChange={e => setGigType(e.target.value)}>{['Semua', 'Single', 'Multi Spot'].map(s => <option key={s}>{s}</option>)}</select>
+              <select value={locType} onChange={e => setLocType(e.target.value)}>{['Semua', 'Remote', 'Di lokasi'].map(s => <option key={s}>{s}</option>)}</select>
+            </div>
+          </div>
+          <div className="grid">{filtered.map(g => (
+            <article className="gig" key={g.id}>
+              <h3>{g.title}</h3>
+              <p><span className="badge">{g.category}</span><span className="badge">{g.gig_type}</span><span className="badge">{g.location_type}</span>{g.is_business && <span className="badge business">Bisnis{g.business_name ? ` · ${g.business_name}` : ''}</span>}</p>
+              <p className="price">{rp(g.budget)} <span className="muted">/ orang</span></p>
+              <p className="muted">{g.city} · Deadline {g.deadline}{g.gig_type === 'Multi Spot' ? ` · Spot terisi ${g.filled}/${g.spots}` : ''}</p>
+              <p>{g.description}</p>
+              <input placeholder="Bid kamu (Rp)" type="number" value={bidForm[g.id]?.amount ?? ''} onChange={e => setBidForm({ ...bidForm, [g.id]: { amount: e.target.value, message: bidForm[g.id]?.message ?? '' } })} />
+              <input placeholder="Pesan ke Juragan" value={bidForm[g.id]?.message ?? ''} onChange={e => setBidForm({ ...bidForm, [g.id]: { amount: bidForm[g.id]?.amount ?? '', message: e.target.value } })} />
+              <button onClick={() => placeBid(g)}>Ajukan Bid</button>{' '}
+              <button className="secondary" onClick={() => { setChatGig(g); setTab('chat') }}>Chat</button>
+              {bids.filter(b => b.gig_id === g.id).map(b => (
+                <div key={b.id} className="fee-box"><b>{b.bidder}</b> menawar {rp(b.amount)} — {b.message}
+                  <br /><button className="yellow" onClick={() => setConfirmBid(b)}>Pilih &amp; tahan dana</button></div>
+              ))}
+            </article>))}
+          </div>
+          {confirmBid && (
+            <div className="card fee-box"><h3>Konfirmasi terima bid</h3>
+              <p>Bid: {rp(confirmBid.amount)} · Fee platform 15%: {rp(Math.round(confirmBid.amount * FEE))} · Pekerja menerima: {rp(confirmBid.amount - Math.round(confirmBid.amount * FEE))}</p>
+              <button onClick={() => acceptBid(confirmBid)}>Ya, pilih &amp; tahan dana</button>{' '}
+              <button className="secondary" onClick={() => setConfirmBid(null)}>Batal</button>
+            </div>
+          )}
+          {filtered.length === 0 && <p className="muted">Tidak ada gig yang cocok.</p>}
+        </section>
+      )}
+
+      {tab === 'pasang' && (
+        <section className="card"><h2>Pasang Gig</h2>
+          <form onSubmit={postGig}>
+            <label>Judul gig</label><input required value={newGig.title} onChange={e => setNewGig({ ...newGig, title: e.target.value })} />
+            <label>Kategori</label><select value={newGig.category} onChange={e => setNewGig({ ...newGig, category: e.target.value })}>{CATEGORIES.slice(1).map(c => <option key={c}>{c}</option>)}</select>
+            <label>Budget per orang (Rp)</label><input required type="number" value={newGig.budget} onChange={e => setNewGig({ ...newGig, budget: e.target.value })} />
+            <label>Kota / lokasi</label><input value={newGig.city} onChange={e => setNewGig({ ...newGig, city: e.target.value })} placeholder="Jakarta / Remote" />
+            <label>Lokasi</label><select value={newGig.location_type} onChange={e => setNewGig({ ...newGig, location_type: e.target.value as never })}><option>Remote</option><option>Di lokasi</option></select>
+            <label>Jenis gig</label><select value={newGig.gig_type} onChange={e => setNewGig({ ...newGig, gig_type: e.target.value as never })}><option>Single</option><option>Multi Spot</option></select>
+            {newGig.gig_type === 'Multi Spot' && <><label>Jumlah spot (2–50)</label><input type="number" min={2} max={50} value={newGig.spots} onChange={e => setNewGig({ ...newGig, spots: e.target.value })} /></>}
+            <label>Deadline</label><input type="date" value={newGig.deadline} onChange={e => setNewGig({ ...newGig, deadline: e.target.value })} />
+            <label>Gig bisnis?</label><select value={newGig.is_business ? 'Ya' : 'Tidak'} onChange={e => setNewGig({ ...newGig, is_business: e.target.value === 'Ya' })}><option>Tidak</option><option>Ya</option></select>
+            {newGig.is_business && <><label>Nama bisnis</label><input value={newGig.business_name} onChange={e => setNewGig({ ...newGig, business_name: e.target.value })} /></>}
+            <label>Deskripsi</label><textarea rows={3} value={newGig.description} onChange={e => setNewGig({ ...newGig, description: e.target.value })} />
+            <button type="submit">Pasang Gig</button>
+          </form>
+        </section>
+      )}
+
+      {tab === 'panggil' && (
+        <section>
+          <div className="card"><h2>Panggil Jagoan</h2><p className="muted">Panggil pekerja langsung tanpa posting gig dulu.</p>
+            <input placeholder="Cari skill, misal Fotografi" value={skillFilter} onChange={e => setSkillFilter(e.target.value)} /></div>
+          <div className="grid">{filteredWorkers.map(w => (
+            <article className="gig" key={w.id}><div className="worker"><div className="avatar">{w.name[0]}</div><div>
+              <h3>{w.name} · ★ {w.rating} · {w.completed} gig selesai</h3>
+              <p>{w.headline}</p><p><span className="badge">{w.skills.join(' · ')}</span></p>
+              <p className="price">{rp(w.rate)} / gig</p><p className="muted">Portofolio: {w.portfolio}</p>
+              <button onClick={() => alert(`Undangan ke ${w.name} terkirim (simulasi). Kalau diterima, gig pribadi dibuat dan dana ditahan.`)}>Panggil {w.name}</button>
+            </div></div></article>))}
+          </div>
+        </section>
+      )}
+
+      {tab === 'chat' && (
+        <section className="card"><h2>Chat</h2>
+          {chatGig ? <p><b>{chatGig.title}</b></p> : <p className="muted">Pilih gig di Beranda lalu tekan Chat.</p>}
+          {messages.filter(m => m.gig_id === chatGig?.id).map(m => <div className="chat-msg" key={m.id}><b>{m.sender}:</b> {m.body}</div>)}
+          <input placeholder="Tulis pesan…" value={chatText} onChange={e => setChatText(e.target.value)} />
+          <button onClick={sendChat}>Kirim</button>
+        </section>
+      )}
+
+      {tab === 'gigsaya' && (
+        <section className="card"><h2>Gig Saya</h2>
+          <p className="muted">Gig yang kamu pasang: {myGigs.length} · Bid masuk: {bids.length}</p>
+          {myGigs.map(g => <div key={g.id} className="gig"><h3>{g.title}</h3><p className="price">{rp(g.budget)}</p><p className="muted">{g.city} · {g.gig_type} {g.gig_type === 'Multi Spot' ? `${g.filled}/${g.spots} spot` : ''}</p></div>)}
+          {myGigs.length === 0 && <p className="muted">Belum ada gig yang kamu pasang di sesi ini. Pasang gig di tab Pasang Gig.</p>}
+          <h3>Dashboard Bisnis</h3><p className="muted">Gig bisnis: {gigs.filter(g => g.is_business).length} · Total budget bisnis: {rp(gigs.filter(g => g.is_business).reduce((s, g) => s + g.budget * g.spots, 0))}</p>
+        </section>
+      )}
+
+      {tab === 'wallet' && (
+        <section className="card"><h2>Wallet (Simulasi)</h2>
+          <p>Saldo: <b className="price">{rp(balance)}</b></p>
+          <p className="muted">Saldo bertambah saat bid diterima dan gig selesai (pekerja menerima 85% setelah fee 15%). Tarik dana minimal Rp25.000, fee Rp2.500.</p>
+          <button className="secondary" onClick={() => setBalance(balance + 150000)}>Simulasi terima pembayaran Rp150.000</button>
+          <h3>Tarik Dana</h3>
+          <label>Jumlah (Rp)</label><input type="number" value={withdrawAmount} onChange={e => setWithdrawAmount(e.target.value)} />
+          <label>Metode</label><select value={withdrawMethod} onChange={e => setWithdrawMethod(e.target.value)}>{['DANA', 'GoPay', 'OVO', 'Bank'].map(m => <option key={m}>{m}</option>)}</select>
+          <button onClick={withdraw}>Tarik Dana</button>
+          {withdrawMsg && <p>{withdrawMsg}</p>}
+        </section>
+      )}
+
+      {tab === 'akun' && (
+        <section className="card"><h2>Masuk / Daftar</h2><p className="muted">Login dengan Supabase Auth (email + password).</p>
+          <label>Email</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} />
+          <label>Password</label><input type="password" value={password} onChange={e => setPassword(e.target.value)} />
+          <button onClick={() => handleAuth('login')}>Masuk</button>{' '}
+          <button className="secondary" onClick={() => handleAuth('register')}>Daftar</button>
+          {authMsg && <p>{authMsg}</p>}
+          {userEmail && <p>Sedang masuk sebagai {userEmail}</p>}
+        </section>
+      )}
+
+      <nav className="bottom">
+        {([['beranda', 'Beranda'], ['pasang', 'Pasang Gig'], ['panggil', 'Panggil'], ['chat', 'Chat'], ['gigsaya', 'Gig Saya'], ['wallet', 'Wallet']] as const).map(([k, label]) => (
+          <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>
+        ))}
+      </nav>
+    </div>
+  )
+}
