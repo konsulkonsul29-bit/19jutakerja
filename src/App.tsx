@@ -98,8 +98,10 @@ export default function App() {
   const [withdrawDest,setWithdrawDest]=useState('')
   const [adminWithdrawals,setAdminWithdrawals]=useState<any[]>([])
   const [visibleCount,setVisibleCount]=useState(12)
+  const [avatarUrl,setAvatarUrl]=useState('')
   const [readNotifs,setReadNotifs]=useState<string[]>(() => JSON.parse(localStorage.getItem('readNotifs') || '[]'))
 
+  useEffect(()=>{setAvatarUrl(userEmail?localStorage.getItem('avatar:'+userEmail)||'':'')},[userEmail])
   useEffect(()=>{if(tab==='admin'&&isAdmin)loadAdmin()},[tab,isAdmin])
   useEffect(()=>{const t=setInterval(()=>{if(document.visibilityState==='visible'&&userEmail)location.reload()},60000);return()=>clearInterval(t)},[userEmail])
   useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),5000);return()=>clearTimeout(t)},[notice])
@@ -300,7 +302,7 @@ export default function App() {
           <img className="logo-img" src="/logo.png" alt="19JutaKerja" />
           <span><small>19 Juta Lapangan Kerja di Sini</small></span>
         </button>
-        <div className="header-user">{userEmail && <><span className="user-chip"><span className="user-avatar">{(myProfile?.username||userEmail)[0].toUpperCase()}</span>@{myProfile?.username||userEmail.split('@')[0]}</span><button className="header-action" onClick={() => setTab('akun')}>Akun</button><button className="header-action" onClick={() => setTab('notif')}>Notifikasi{notifications.filter(n=>!readNotifs.includes(n.text)).length?` (${notifications.filter(n=>!readNotifs.includes(n.text)).length})`:''}</button><button className="logout-action" onClick={logout}>Keluar</button></>}{!userEmail && <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
+        <div className="header-user">{userEmail && <><span className="user-chip">{avatarUrl?<img className="user-avatar" src={avatarUrl} alt="Foto profil"/>:<span className="user-avatar">{(myProfile?.username||userEmail)[0].toUpperCase()}</span>}@{myProfile?.username||userEmail.split('@')[0]}</span><button className="header-action" onClick={() => setTab('akun')}>Akun</button><button className="header-action" onClick={() => setTab('notif')}>Notifikasi{notifications.filter(n=>!readNotifs.includes(n.text)).length?` (${notifications.filter(n=>!readNotifs.includes(n.text)).length})`:''}</button><button className="logout-action" onClick={logout}>Keluar</button></>}{!userEmail && <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
       </header>
       {notice && <div className="notice" role="status">{notice} <button className="notice-close" onClick={() => setNotice('')}>Tutup</button></div>}
       {tab === 'beranda' && (
@@ -466,7 +468,7 @@ export default function App() {
       {tab === 'akun' && (userEmail ? (
         <section className="card"><h2>Akun Saya</h2><p className="guide">👉 Atur username dan Profil Jagoan di sini. Profil Jagoan yang disimpan akan muncul di tab Panggil.</p><p>Sedang masuk sebagai <b>{userEmail}</b></p>
           {myProfile ? <p>Username <b>@{myProfile.username}</b> · ID <b>19K-{String(myProfile.user_no).padStart(6, '0')}</b></p> : <p className="muted">Buat username biar gampang dicari admin dan pengguna lain.</p>}
-          <label>Username</label><p className="muted">3–20 karakter, huruf kecil, angka, underscore (_) atau tanda minus (-). Contoh: admin-andi</p><input value={username} onChange={e => setUsername(e.target.value.toLowerCase())} placeholder="contoh: andi_jakarta" />
+          <label>Foto profil</label>{avatarUrl&&<img className="avatar" src={avatarUrl} alt="Foto profil"/>}<input type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=()=>{setAvatarUrl(String(r.result));localStorage.setItem('avatar:'+userEmail,String(r.result))};r.readAsDataURL(f)}}/><label>Username</label><p className="muted">3–20 karakter, huruf kecil, angka, underscore (_) atau tanda minus (-). Contoh: admin-andi</p><input value={username} onChange={e => setUsername(e.target.value.toLowerCase())} placeholder="contoh: andi_jakarta" />
           <label>Nama tampilan</label><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Nama kamu" />
           <h3>Profil Jagoan</h3><p className="muted">Isi ini kalau mau muncul di menu Panggil.</p><label>Keahlian utama</label><input value={jagoanForm.headline} onChange={e=>setJagoanForm({...jagoanForm,headline:e.target.value})} placeholder="Fotografer acara"/><label>Skill</label><input value={jagoanForm.skills} onChange={e=>setJagoanForm({...jagoanForm,skills:e.target.value})} placeholder="Fotografi, Video Editing"/><label>Tarif (Rp)</label><input type="number" value={jagoanForm.rate} onChange={e=>setJagoanForm({...jagoanForm,rate:e.target.value})}/><label>Kota</label><input value={jagoanForm.city} onChange={e=>setJagoanForm({...jagoanForm,city:e.target.value})}/><button className="secondary" onClick={saveJagoan}>Simpan Profil Jagoan</button><hr/><button disabled={!username.trim() || (myProfile?.username === username && (myProfile?.display_name ?? '') === displayName)} onClick={saveProfile}>Simpan Profil</button>{' '}<button className="logout-action" onClick={logout}>Keluar</button></section>
       ) : (
