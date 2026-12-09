@@ -98,6 +98,7 @@ export default function App() {
   const [adminWithdrawals,setAdminWithdrawals]=useState<any[]>([])
   const [readNotifs,setReadNotifs]=useState<string[]>(() => JSON.parse(localStorage.getItem('readNotifs') || '[]'))
 
+  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),5000);return()=>clearTimeout(t)},[notice])
   useEffect(() => {
     if (!supabase) return
     supabase.auth.getSession().then(({ data }) => setUserEmail(data.session?.user.email ?? ''))
