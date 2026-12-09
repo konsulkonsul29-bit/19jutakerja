@@ -110,7 +110,7 @@ export default function App() {
   useEffect(() => {
     if (tab !== 'akun') return
     const w = window as unknown as { turnstile?: { render: (el: string, opts: Record<string, unknown>) => void; reset: () => void } }
-    const render = () => { const el = document.getElementById('turnstile-box'); if (el && w.turnstile && !el.hasChildNodes()) w.turnstile.render('#turnstile-box', { sitekey: TURNSTILE_SITE_KEY, appearance: 'interaction-only', callback: (t: string) => setCaptchaToken(t), 'expired-callback': () => setCaptchaToken('') }) }
+    const render = () => { const el = document.getElementById('turnstile-box'); if (el && w.turnstile && !el.hasChildNodes()) w.turnstile.render('#turnstile-box', { sitekey: TURNSTILE_SITE_KEY, appearance: 'always', callback: (t: string) => setCaptchaToken(t), 'expired-callback': () => setCaptchaToken('') }) }
     render(); const t = setInterval(render, 500); return () => clearInterval(t)
   }, [tab])
 
@@ -153,7 +153,7 @@ export default function App() {
 
   async function handleAuth(mode: 'login' | 'register') {
     if (!supabase) { setAuthMsg('Supabase belum dikonfigurasi. Isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di Vercel.'); return }
-    if (!captchaToken) { setAuthMsg('Selesaikan captcha dulu ya.'); return }
+    if (!captchaToken) { setAuthMsg('Tunggu kotak verifikasi di bawah muncul dan selesai, lalu klik lagi ya.'); return }
     setAuthMsg('Memproses, tunggu sebentar ya…')
     try {
       const { data, error } = mode === 'login'
