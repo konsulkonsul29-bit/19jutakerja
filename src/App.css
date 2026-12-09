@@ -78,3 +78,5 @@ nav.bottom{left:50%;right:auto;transform:translateX(-50%);bottom:14px;width:min(
 
 .header-user{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}.user-chip{display:inline-flex;align-items:center;gap:7px;background:#e9f7ee;color:var(--green-dark);border-radius:999px;padding:5px 12px 5px 5px;font-weight:700}.user-avatar{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--green);color:#fff}
 .gig{gap:12px;padding:20px}.gig h3{font-size:20px;line-height:1.35}.gig p{line-height:1.55}.gig .muted{font-size:15px;color:#526252}.badge{font-size:13px;padding:6px 11px}.badge.business{display:block;width:fit-content;border-radius:12px;line-height:1.4}.price{font-size:26px}.fee-box{padding:14px 16px;border-radius:14px}.guide{padding:14px 16px}
+
+.detail-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.detail-list p{background:#f4f8f4;border-radius:12px;padding:10px 12px}.detail-list b{display:block;color:#526252;font-size:13px;margin-bottom:3px}
