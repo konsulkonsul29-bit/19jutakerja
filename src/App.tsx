@@ -164,7 +164,7 @@ export default function App() {
       const { data, error } = mode === 'login'
         ? await supabase.auth.signInWithPassword({ email, password, options: { captchaToken } })
         : await supabase.auth.signUp({ email, password, options: { captchaToken } })
-      if (error) setAuthMsg('Gagal: ' + error.message)
+      if (error) setAuthMsg(error.message.includes('Invalid login credentials')?'Email ini belum terdaftar atau passwordnya salah. Kalau baru pertama kali, klik Daftar. Kalau sudah daftar, cek email konfirmasi di Spam/Promosi.':'Gagal: '+error.message)
       else if (mode === 'login') { setAuthMsg(''); setNotice('Berhasil masuk. Selamat datang kembali!'); setTab('beranda') }
       else if (data.session) { setAuthMsg(''); setNotice('Akun dibuat dan langsung masuk. Selamat datang!'); setTab('beranda') }
       else setAuthMsg('Akun dibuat. Cek email kamu buat konfirmasi, abis itu masuk lagi di sini.')
