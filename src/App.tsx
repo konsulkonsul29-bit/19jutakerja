@@ -299,7 +299,7 @@ export default function App() {
           <img className="logo-img" src="/logo.png" alt="19JutaKerja" />
           <span><small>19 Juta Lapangan Kerja di Sini</small></span>
         </button>
-        <div>{userEmail && <><button className="header-action" onClick={() => setTab('akun')}>Akun Saya</button> <button className="header-action" onClick={() => setTab('notif')}>Notifikasi ({notifications.filter(n=>!readNotifs.includes(n.text)).length})</button></>} {userEmail ? <><span className="muted">{profileLabel(userEmail)}</span> <button className="logout-action" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
+        <div className="header-user">{userEmail && <><span className="user-chip"><span className="user-avatar">{(myProfile?.username||userEmail)[0].toUpperCase()}</span>@{myProfile?.username||userEmail.split('@')[0]}</span><button className="header-action" onClick={() => setTab('akun')}>Akun</button><button className="header-action" onClick={() => setTab('notif')}>Notifikasi{notifications.filter(n=>!readNotifs.includes(n.text)).length?` (${notifications.filter(n=>!readNotifs.includes(n.text)).length})`:''}</button><button className="logout-action" onClick={logout}>Keluar</button></>}{!userEmail && <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
       </header>
       {notice && <div className="notice" role="status">{notice} <button className="notice-close" onClick={() => setNotice('')}>Tutup</button></div>}
       {tab === 'beranda' && (
