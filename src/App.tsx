@@ -316,10 +316,7 @@ export default function App() {
               <p className="price">{rp(g.budget)} <span className="muted">/ orang</span></p>
               <p className="muted">{g.city} · Batas waktu {g.deadline}{g.gig_type === 'Multi Spot' ? ` · Spot terisi ${g.filled}/${g.spots}` : ''}</p>
               <p>{g.description}</p>
-              <input placeholder="Penawaran kamu (Rp)" type="number" value={bidForm[g.id]?.amount ?? ''} onChange={e => setBidForm({ ...bidForm, [g.id]: { amount: e.target.value, message: bidForm[g.id]?.message ?? '' } })} />
-              <input placeholder="Pesan ke Juragan" value={bidForm[g.id]?.message ?? ''} onChange={e => setBidForm({ ...bidForm, [g.id]: { amount: bidForm[g.id]?.amount ?? '', message: e.target.value } })} />
-              <button onClick={() => placeBid(g)}>Ajukan Penawaran</button>{' '}
-              <button className="secondary" onClick={() => { setChatGig(g); setTab('chat') }}>Chat</button>
+              {myGigIds.includes(g.id) ? <p className="guide">Kerjaan kamu. Lihat penawaran masuk di bawah, lalu terima yang cocok.</p> : bids.some(b=>b.gig_id===g.id&&b.bidder===userEmail) ? <p className="guide">Penawaran kamu sudah terkirim. Tunggu Juragan menerima.</p> : <><input placeholder="Penawaran kamu (Rp)" type="number" value={bidForm[g.id]?.amount ?? ''} onChange={e => setBidForm({ ...bidForm, [g.id]: { amount: e.target.value, message: bidForm[g.id]?.message ?? '' } })} /><input placeholder="Pesan ke Juragan" value={bidForm[g.id]?.message ?? ''} onChange={e => setBidForm({ ...bidForm, [g.id]: { amount: bidForm[g.id]?.amount ?? '', message: e.target.value } })} /><div className="row-actions"><button onClick={() => placeBid(g)}>Ajukan Penawaran</button><button className="secondary" onClick={() => { setChatGig(g); setTab('chat') }}>Chat</button></div></>}
               {bids.filter(b => b.gig_id === g.id).map(b => (
                 <div key={b.id} className="fee-box"><b>{profileLabel(b.bidder)}</b> menawar {rp(b.amount)} — {b.message} {b.status === 'accepted' ? <span className="badge">Diterima</span> : null}
                   {myGigIds.includes(g.id) && b.status !== 'accepted' && <><br /><button className="yellow" onClick={() => setConfirmBid(b)}>Terima penawaran ini</button></>}</div>
