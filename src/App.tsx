@@ -492,7 +492,7 @@ export default function App() {
       ))}
 
       <nav className="bottom">
-        {([['beranda', 'Beranda'], ['pasang', 'Pasang Kerjaan'], ['panggil', 'Panggil'], ['chat', 'Chat'], ['bayar', 'Bayar'], ['gigsaya', 'Kerjaan Saya'], ['wallet', 'Wallet'], ...(isAdmin ? [['admin', 'Admin']] as const : [])] as const).map(([k, label]) => (
+        {([['beranda', '⌂ Beranda'], ['pasang', '＋ Pasang'], ['panggil', '☎ Panggil'], ['chat', '💬 Chat'], ['bayar', '▣ Bayar'], ['gigsaya', '▤ Kerjaan Saya'], ['wallet', '◉ Wallet'], ...(isAdmin ? [['admin', 'Admin']] as const : [])] as const).map(([k, label]) => (
           <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>
         ))}
       </nav>
