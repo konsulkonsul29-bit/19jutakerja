@@ -97,8 +97,10 @@ export default function App() {
   const [walletData,setWalletData]=useState<any>(null)
   const [withdrawDest,setWithdrawDest]=useState('')
   const [adminWithdrawals,setAdminWithdrawals]=useState<any[]>([])
+  const [visibleCount,setVisibleCount]=useState(12)
   const [readNotifs,setReadNotifs]=useState<string[]>(() => JSON.parse(localStorage.getItem('readNotifs') || '[]'))
 
+  useEffect(()=>{const t=setInterval(()=>{if(document.visibilityState==='visible'&&userEmail)location.reload()},60000);return()=>clearInterval(t)},[userEmail])
   useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),5000);return()=>clearTimeout(t)},[notice])
   useEffect(() => {
     if (!supabase) return
@@ -311,10 +313,10 @@ export default function App() {
               <select aria-label="locType" value={locType} onChange={e => setLocType(e.target.value)}>{['Semua', 'Remote', 'Di lokasi'].map(s => <option key={s}>{s}</option>)}</select>
             </div>
           </div>
-          <div className="grid">{filtered.map(g => (
+          <div className="grid">{filtered.slice(0,visibleCount).map(g => (
             <article className="gig" key={g.id}>
               <h3>{g.title}</h3>
-              <p><span className="badge">{g.category}</span><span className="badge">{g.gig_type}</span><span className="badge">{g.location_type}</span>{g.is_business && <span className="badge business">Bisnis{g.business_name ? ` · ${g.business_name}` : ''}</span>}</p>
+              <p><span className="badge">{g.category}</span><span className="badge">{g.gig_type}</span><span className="badge">{g.location_type}</span>{g.is_business && <span className="badge business">Bisnis belum terverifikasi{g.business_name ? ` · ${g.business_name}` : ''}</span>}</p>
               <p className="price">{rp(g.budget)} <span className="muted">/ orang</span></p>
               <p className="muted">{g.city} · Batas waktu {g.deadline}{g.gig_type === 'Multi Spot' ? ` · Spot terisi ${g.filled}/${g.spots}` : ''}</p>
               <p>{g.description}</p>
@@ -332,6 +334,7 @@ export default function App() {
               <button className="secondary" onClick={() => setConfirmBid(null)}>Batal</button>
             </div>
           )}
+          {filtered.length>visibleCount && <button className="secondary" onClick={()=>setVisibleCount(visibleCount+12)}>Muat 12 kerjaan lagi</button>}
           {filtered.length === 0 && <p className="muted">Tidak ada kerjaan yang cocok.</p>}
         </section>
       )}
@@ -357,19 +360,11 @@ export default function App() {
 
       {tab === 'panggil' && (
         <section>
-          <div className="card"><h2>Panggil Jagoan</h2><p className="guide">👉 Pilih Jagoan, klik Panggil, isi kebutuhan dan budget. Tunggu dia terima undangan sebelum lanjut bayar.</p><p className="muted">Profil asli pengguna muncul di atas. Mau muncul di sini? Isi Profil Jagoan di Akun Saya. Contoh profil ada di bawah selama testing.</p>
+          <div className="card"><h2>Panggil Jagoan</h2><p className="guide">👉 Pilih Jagoan, klik Panggil, isi kebutuhan dan budget. Tunggu dia terima undangan sebelum lanjut bayar.</p><p className="muted">Profil asli pengguna. Mau muncul di sini? Isi Profil Jagoan di Akun Saya.</p>
             <input placeholder="Cari skill, misal Fotografi" value={skillFilter} onChange={e => setSkillFilter(e.target.value)} />
             {panggilMsg && <p className="manual-success">{panggilMsg}{!userEmail && <> <button className="secondary" onClick={() => setTab('akun')}>Masuk / Daftar</button></>}</p>}</div>
           {callForm.worker && <div className="card"><h3>Panggil {profileLabel(callForm.worker)}</h3><label>Judul kerjaan</label><input value={callForm.title} onChange={e=>setCallForm({...callForm,title:e.target.value})}/><label>Budget (Rp)</label><input type="number" value={callForm.budget} onChange={e=>setCallForm({...callForm,budget:e.target.value})}/><label>Pesan</label><textarea value={callForm.message} onChange={e=>setCallForm({...callForm,message:e.target.value})}/><button onClick={sendCall}>Kirim Undangan</button></div>}
           <div className="grid">{jagoanProfiles.filter(w=>(w.skills+w.headline).toLowerCase().includes(skillFilter.toLowerCase())).map(w=><article className="gig" key={w.email}><h3>{profileLabel(w.email)}</h3><p>{w.headline}</p><p><span className="badge">{w.skills}</span></p><p className="price">{rp(w.rate)} / kerjaan</p><p className="muted">{w.city}</p><button disabled={w.email===userEmail} onClick={()=>userEmail?setCallForm({...callForm,worker:w.email,budget:String(w.rate)}):setTab('akun')}>Panggil</button></article>)}</div>
-          <h3>Contoh Profil</h3><div className="grid">{filteredWorkers.map(w => (
-            <article className="gig" key={w.id}><div className="worker"><div className="avatar">{w.name[0]}</div><div>
-              <h3>{w.name} · ★ {w.rating} · {w.completed} kerjaan selesai</h3>
-              <p>{w.headline}</p><p><span className="badge">{w.skills.join(' · ')}</span></p>
-              <p className="price">{rp(w.rate)} / kerjaan</p><p className="muted">Portofolio: {w.portfolio}</p>
-              <button onClick={() => setPanggilMsg(userEmail ? `Undangan ke ${w.name} terkirim (simulasi). Kalau diterima, kerjaan pribadi dibuat dan dana ditahan.` : `Masuk dulu ya buat panggil ${w.name}.`)}>Panggil {w.name}</button>
-            </div></div></article>))}
-          </div>
         </section>
       )}
 
