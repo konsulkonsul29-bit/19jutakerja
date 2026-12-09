@@ -91,3 +91,4 @@ nav.bottom{background:#fff;border:1px solid #e7dfd2;border-radius:18px;box-shado
 .detail-list{gap:12px}.detail-list p{background:#fbf7f2;border:1px solid #e7dfd2;border-radius:14px;padding:12px 14px;font-size:16px;overflow-wrap:anywhere}.detail-list b{color:#716a5e;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 
 img.user-avatar,img.avatar{object-fit:cover}
+.detail-list p:nth-child(1){background:#eef6f0}.detail-list p:nth-child(1) b{color:#1a6b4a}.detail-list p:nth-child(2){background:#eef3f8}.detail-list p:nth-child(2) b{color:#315b7d}.detail-list p:nth-child(3){background:#fdf6df}.detail-list p:nth-child(3) b{color:#7a5b00}.detail-list p:nth-child(4){background:#f3eef8}.detail-list p:nth-child(4) b{color:#5b477d}.detail-list p:nth-child(5){background:#eaf7f3}.detail-list p:nth-child(5) b{color:#14705c}.detail-list p:nth-child(6){background:#fdf0ec}.detail-list p:nth-child(6) b{color:#8a4a35}
