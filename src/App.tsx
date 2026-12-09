@@ -264,7 +264,7 @@ export default function App() {
     }
     setManualPayMsg('Mode demo, pembayaran tidak tercatat.')
   }
-  async function saveJagoan(){if(!supabase)return;const {error}=await supabase.rpc('upsert_jagoan_profile',{p_headline:jagoanForm.headline,p_skills:jagoanForm.skills,p_rate:Number(jagoanForm.rate),p_city:jagoanForm.city});setNotice(error?'Gagal simpan profil Jagoan: '+error.message:'Profil Jagoan tersimpan dan muncul di Panggil.')}
+  async function saveJagoan(){if(Number(jagoanForm.rate)<20000){setNotice('Isi Tarif minimal Rp20.000 ya.');return}if(!supabase)return;const {error}=await supabase.rpc('upsert_jagoan_profile',{p_headline:jagoanForm.headline,p_skills:jagoanForm.skills,p_rate:Number(jagoanForm.rate),p_city:jagoanForm.city});setNotice(error?'Gagal simpan profil Jagoan. Cek tarif dan isian ya.':'Profil Jagoan tersimpan dan muncul di Panggil.')}
   async function sendCall(){if(!supabase)return;const {error}=await supabase.rpc('create_call_request',{p_worker:callForm.worker,p_title:callForm.title,p_budget:Number(callForm.budget),p_message:callForm.message});if(error)setPanggilMsg('Gagal panggil: '+error.message);else{setPanggilMsg('Undangan terkirim. Tunggu Jagoan menerima.');setCallForm({worker:'',title:'',budget:'',message:''})}}
   async function updateCall(id:string,status:string){if(!supabase)return;const {error}=await supabase.rpc('update_call_request',{p_id:id,p_status:status});if(error)setNotice(error.message);else setCallRequests(callRequests.map(c=>c.id===id?{...c,status}:c))}
   async function loadAdmin() {
