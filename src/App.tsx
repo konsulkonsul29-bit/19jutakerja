@@ -283,7 +283,7 @@ export default function App() {
     if (error) { setNotice('Gagal simpan profil: ' + error.message); return }
     const p = (data as UserProfile[])[0]; setProfiles([...profiles.filter(x => x.email !== p.email), p]); setNotice(`Profil tersimpan: @${p.username} · 19K-${String(p.user_no).padStart(6, '0')}`); setTab('beranda')
   }
-  async function withdraw(){if(!supabase)return;const {error}=await supabase.rpc('request_withdrawal',{p_amount:Number(withdrawAmount),p_method:withdrawMethod,p_destination:withdrawDest});setWithdrawMsg(error?'Gagal tarik dana: '+error.message:'Pengajuan tarik dana terkirim, admin transfer manual.');const {data}=await supabase.rpc('my_wallet');if(data)setWalletData(data[0])}
+  async function withdraw(){if(Number(withdrawAmount)>500000){setWithdrawMsg('Tarik di atas Rp500.000 wajib verifikasi KTP + selfie ke admin dulu ya.');return}if(!supabase)return;const {error}=await supabase.rpc('request_withdrawal',{p_amount:Number(withdrawAmount),p_method:withdrawMethod,p_destination:withdrawDest});setWithdrawMsg(error?'Gagal tarik dana: '+error.message:'Pengajuan tarik dana terkirim, admin transfer manual.');const {data}=await supabase.rpc('my_wallet');if(data)setWalletData(data[0])}
 
   const loginGate = (
     <section className="card"><h2>Masuk dulu ya</h2>
@@ -395,7 +395,7 @@ export default function App() {
       {tab === 'wallet' && (!userEmail ? loginGate : (
         <section className="card"><h2>Wallet Payout</h2><p className="guide">👉 Saldo ini dari kerjaan selesai. Kalau saldo cukup, isi nominal dan tujuan, lalu klik Tarik Dana. Admin transfer manual.</p>
           <p>Saldo: <b className="price">{rp(Number(walletData?.balance ?? 0))}</b></p>
-          <p className="muted">Saldo bertambah saat penawaran diterima dan kerjaan selesai (pekerja menerima 85% setelah fee 15%). Tarik dana minimal Rp25.000, fee Rp2.500.</p>
+          <p className="muted">Saldo bertambah saat penawaran diterima dan kerjaan selesai (pekerja menerima 85% setelah fee 15%). Tarik dana minimal Rp25.000, fee Rp2.500. Sampai Rp500.000 tanpa KTP. Di atas Rp500.000 wajib KTP + selfie ke admin. Di atas Rp5.000.000 admin cek manual dulu.</p>
           <p className="muted">Saldo berasal dari kerjaan selesai. Tarik dana ditransfer manual oleh admin.</p>
           <h3>Tarik Dana</h3>
           <label>Jumlah (Rp)</label><input type="number" value={withdrawAmount} onChange={e => setWithdrawAmount(e.target.value)} />
