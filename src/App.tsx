@@ -127,7 +127,7 @@ export default function App() {
   }, [userEmail])
 
   const profileLabel = (email: string) => { const p = profiles.find(x => x.email === email); return p ? `@${p.username} · 19K-${String(p.user_no).padStart(6, '0')}` : '@'+email.split('@')[0] }
-  const notifications = [...bids.filter(b => myGigIds.includes(b.gig_id)).map(b => `Penawaran masuk ${rp(b.amount)} dari ${profileLabel(b.bidder)}`), ...bids.filter(b => b.bidder === userEmail && b.status === 'accepted').map(b => `Penawaran kamu diterima untuk kerjaan ${gigs.find(g => g.id === b.gig_id)?.title ?? ''}`), ...messages.filter(m => m.sender !== userEmail).map(m => `Chat baru ${gigs.find(g=>g.id===m.gig_id)?.title ?? ''} dari ${profileLabel(m.sender)}: ${m.body.slice(0, 60)}`), ...callRequests.map(c=>`Undangan Panggil ${c.title} · ${c.status} · ${profileLabel(c.client_email)} ke ${profileLabel(c.worker_email)}`)]
+  const notifications = [...bids.filter(b => myGigIds.includes(b.gig_id)).map(b => ({text:`Penawaran masuk ${rp(b.amount)} dari ${profileLabel(b.bidder)} untuk ${gigs.find(g=>g.id===b.gig_id)?.title ?? ''}`,kind:'offer',action:'Klik untuk lihat penawaran, lalu terima atau abaikan',tab:'beranda' as const,gigId:b.gig_id})), ...bids.filter(b => b.bidder === userEmail && b.status === 'accepted').map(b => ({text:`Penawaran kamu diterima untuk kerjaan ${gigs.find(g => g.id === b.gig_id)?.title ?? ''}`,kind:'accepted',action:'Klik untuk lihat kerjaan, tunggu Juragan bayar ke admin sebelum mulai',tab:'gigsaya' as const,gigId:b.gig_id})), ...messages.filter(m => m.sender !== userEmail).map(m => ({text:`Chat baru ${gigs.find(g=>g.id===m.gig_id)?.title ?? ''} dari ${profileLabel(m.sender)}: ${m.body.slice(0, 60)}`,kind:'chat',action:'Klik untuk balas chat',tab:'chat' as const,gigId:m.gig_id})), ...callRequests.map(c=>({text:`Undangan Panggil ${c.title} · ${c.status} · ${profileLabel(c.client_email)} ke ${profileLabel(c.worker_email)}`,kind:'call',action:'Klik untuk terima atau tolak undangan',tab:'gigsaya' as const,gigId:''}))]
   const myProfile = profiles.find(p => p.email === userEmail)
   const myGigs = gigs.filter(g => myGigIds.includes(g.id) || (!!userEmail && g.poster_email === userEmail))
 
@@ -295,7 +295,7 @@ export default function App() {
           <img className="logo-img" src="/logo.png" alt="19JutaKerja" />
           <span><small>19 Juta Lapangan Kerja di Sini</small></span>
         </button>
-        <div>{userEmail && <><button className="header-action" onClick={() => setTab('akun')}>Akun Saya</button> <button className="header-action" onClick={() => setTab('notif')}>Notifikasi ({notifications.filter(n=>!readNotifs.includes(n)).length})</button></>} {userEmail ? <><span className="muted">{profileLabel(userEmail)}</span> <button className="logout-action" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
+        <div>{userEmail && <><button className="header-action" onClick={() => setTab('akun')}>Akun Saya</button> <button className="header-action" onClick={() => setTab('notif')}>Notifikasi ({notifications.filter(n=>!readNotifs.includes(n.text)).length})</button></>} {userEmail ? <><span className="muted">{profileLabel(userEmail)}</span> <button className="logout-action" onClick={logout}>Keluar</button></> : <button onClick={() => setTab('akun')}>Masuk / Daftar</button>}</div>
       </header>
       {notice && <div className="notice" role="status">{notice} <button className="notice-close" onClick={() => setNotice('')}>Tutup</button></div>}
       {tab === 'beranda' && (
@@ -456,7 +456,7 @@ export default function App() {
       )}
 
       {tab === 'notif' && (
-        <section className="card"><h2>Notifikasi</h2>{notifications.length ? <><button className="secondary" onClick={()=>{setReadNotifs(notifications);localStorage.setItem('readNotifs',JSON.stringify(notifications))}}>Tandai Semua Dibaca</button>{notifications.map((n, i) => <p key={i} className="chat-msg">{readNotifs.includes(n)?'':'Baru · '}{n}</p>)}</> : <p className="muted">Belum ada notifikasi.</p>}</section>
+        <section className="card"><h2>Notifikasi</h2>{notifications.length ? <><button className="secondary" onClick={()=>{const all=notifications.map(n=>n.text);setReadNotifs(all);localStorage.setItem('readNotifs',JSON.stringify(all))}}>Tandai Semua Dibaca</button>{notifications.map((n, i) => <button key={i} className={`notif-item notif-${n.kind} ${readNotifs.includes(n.text)?'read':'unread'}`} onClick={()=>{const r=[...new Set([...readNotifs,n.text])];setReadNotifs(r);localStorage.setItem('readNotifs',JSON.stringify(r));if(n.gigId)setChatGig(gigs.find(g=>g.id===n.gigId)??null);setTab(n.tab)}}><span className="notif-dot"/>{readNotifs.includes(n.text)?'':'Baru · '}<span><b>{n.text}</b><br/><small>{n.action}</small></span><span className="notif-arrow">›</span></button>)}</> : <p className="muted">Belum ada notifikasi.</p>}</section>
       )}
       {tab === 'admin' && isAdmin && (
         <section className="card"><h2>Dashboard Admin</h2>
