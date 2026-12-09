@@ -300,7 +300,7 @@ export default function App() {
       {notice && <div className="notice" role="status">{notice} <button className="notice-close" onClick={() => setNotice('')}>Tutup</button></div>}
       {tab === 'beranda' && (
         <section>
-          <div className="card"><h2>Beranda</h2><p className="muted">Aman &amp; nyaman buat explore dulu. Cari kerjaan, ajukan penawaran, chat, dan dana ditahan sampai kerja selesai.</p>
+          <div className="card"><h2>Beranda</h2><p className="guide">👉 Langkahnya: 1) pilih kerjaan, 2) isi penawaran, 3) tunggu diterima, 4) chat. Jangan mulai kerja sebelum admin bilang dana masuk.</p><p className="muted">Aman &amp; nyaman buat explore dulu. Cari kerjaan, ajukan penawaran, chat, dan dana ditahan sampai kerja selesai.</p>
             <div className="toolbar">
               <input aria-label="Cari kerjaan" placeholder="Cari kerjaan / kota" value={search} onChange={e => setSearch(e.target.value)} />
               <select aria-label="category" value={category} onChange={e => setCategory(e.target.value)}>{CATEGORIES.map(c => <option key={c}>{c}</option>)}</select>
@@ -338,7 +338,7 @@ export default function App() {
       )}
 
       {tab === 'pasang' && (!userEmail ? loginGate : (
-        <section className="card"><h2>Pasang Kerjaan</h2>
+        <section className="card"><h2>Pasang Kerjaan</h2><p className="guide">👉 Isi judul, budget, batas waktu, dan deskripsi jelas. Setelah dipasang, tunggu penawaran masuk di Notifikasi.</p>
           <form onSubmit={postGig}>
             <label>Judul kerjaan</label><input required value={newGig.title} onChange={e => setNewGig({ ...newGig, title: e.target.value })} />
             <label>Kategori</label><select value={newGig.category} onChange={e => setNewGig({ ...newGig, category: e.target.value })}>{CATEGORIES.slice(1).map(c => <option key={c}>{c}</option>)}</select>
@@ -358,7 +358,7 @@ export default function App() {
 
       {tab === 'panggil' && (
         <section>
-          <div className="card"><h2>Panggil Jagoan</h2><p className="muted">Profil asli pengguna muncul di atas. Mau muncul di sini? Isi Profil Jagoan di Akun Saya. Contoh profil ada di bawah selama testing.</p>
+          <div className="card"><h2>Panggil Jagoan</h2><p className="guide">👉 Pilih Jagoan, klik Panggil, isi kebutuhan dan budget. Tunggu dia terima undangan sebelum lanjut bayar.</p><p className="muted">Profil asli pengguna muncul di atas. Mau muncul di sini? Isi Profil Jagoan di Akun Saya. Contoh profil ada di bawah selama testing.</p>
             <input placeholder="Cari skill, misal Fotografi" value={skillFilter} onChange={e => setSkillFilter(e.target.value)} />
             {panggilMsg && <p className="manual-success">{panggilMsg}{!userEmail && <> <button className="secondary" onClick={() => setTab('akun')}>Masuk / Daftar</button></>}</p>}</div>
           {callForm.worker && <div className="card"><h3>Panggil {profileLabel(callForm.worker)}</h3><label>Judul kerjaan</label><input value={callForm.title} onChange={e=>setCallForm({...callForm,title:e.target.value})}/><label>Budget (Rp)</label><input type="number" value={callForm.budget} onChange={e=>setCallForm({...callForm,budget:e.target.value})}/><label>Pesan</label><textarea value={callForm.message} onChange={e=>setCallForm({...callForm,message:e.target.value})}/><button onClick={sendCall}>Kirim Undangan</button></div>}
@@ -375,7 +375,7 @@ export default function App() {
       )}
 
       {tab === 'chat' && (
-        <section className="card"><h2>Chat</h2>
+        <section className="card"><h2>Chat</h2><p className="guide">👉 Pilih kerjaan yang terkait, lalu tulis pesan. Chat hanya untuk Juragan dan Jagoan yang terkait.</p>
           <label>Pilih kerjaan</label>
           <select value={chatGig?.id ?? ''} onChange={e => setChatGig(gigs.find(g => g.id === e.target.value) ?? null)}>
             <option value="">— Pilih kerjaan buat chat —</option>
@@ -389,7 +389,7 @@ export default function App() {
       )}
 
       {tab === 'gigsaya' && (!userEmail ? loginGate : (
-        <section className="card"><h2>Kerjaan Saya</h2>
+        <section className="card"><h2>Kerjaan Saya</h2><p className="guide">👉 Di sini lihat kerjaan yang kamu pasang, kerjaan yang kamu ambil, dan undangan Panggil yang perlu diterima/ditolak.</p>
           <p className="muted">Kerjaan yang kamu pasang: {myGigs.length} · Penawaran masuk: {bids.filter(b => myGigIds.includes(b.gig_id)).length}</p>
           {myGigs.map(g => <div key={g.id} className="gig"><h3>{g.title}</h3><p className="price">{rp(g.budget)}</p><p className="muted">{g.city} · {g.gig_type} {g.gig_type === 'Multi Spot' ? `${g.filled}/${g.spots} spot` : ''}</p></div>)}
           <h3>Kerjaan yang Kamu Ambil</h3>{gigs.filter(g=>bids.some(b=>b.gig_id===g.id&&b.bidder===userEmail)).map(g=><div key={g.id} className="gig"><h3>{g.title}</h3><p className="muted">{bids.find(b=>b.gig_id===g.id&&b.bidder===userEmail)?.status}</p></div>)}{myGigs.length === 0 && <p className="muted">Belum ada kerjaan yang kamu pasang. Pasang kerjaan di tab Pasang Kerjaan.</p>}
@@ -399,7 +399,7 @@ export default function App() {
 
       {tab === 'gigsaya' && callRequests.length>0 && <section className="card"><h2>Undangan Panggil</h2>{callRequests.map(c=><div key={c.id} className="gig"><h3>{c.title} · {rp(c.budget)} · {c.status}</h3><p className="muted">Dari {profileLabel(c.client_email)} ke {profileLabel(c.worker_email)} — {c.message}</p>{c.worker_email===userEmail&&c.status==='pending'&&<><button onClick={()=>updateCall(c.id,'accepted')}>Terima</button>{' '}<button className="secondary" onClick={()=>updateCall(c.id,'rejected')}>Tolak</button></>}</div>)}</section>}
       {tab === 'wallet' && (!userEmail ? loginGate : (
-        <section className="card"><h2>Wallet Payout</h2>
+        <section className="card"><h2>Wallet Payout</h2><p className="guide">👉 Saldo ini dari kerjaan selesai. Kalau saldo cukup, isi nominal dan tujuan, lalu klik Tarik Dana. Admin transfer manual.</p>
           <p>Saldo: <b className="price">{rp(Number(walletData?.balance ?? 0))}</b></p>
           <p className="muted">Saldo bertambah saat penawaran diterima dan kerjaan selesai (pekerja menerima 85% setelah fee 15%). Tarik dana minimal Rp25.000, fee Rp2.500.</p>
           <p className="muted">Saldo berasal dari kerjaan selesai. Tarik dana ditransfer manual oleh admin.</p>
@@ -413,7 +413,7 @@ export default function App() {
 
       {tab === 'bayar' && (
         <section className="card manual-pay">
-          <h2>Bayar Manual</h2>
+          <h2>Bayar Manual</h2><p className="guide">👉 Pilih penawaran yang sudah diterima, transfer nominal unik ke QRIS admin, upload bukti, lalu tunggu admin konfirmasi dana masuk.</p>
           <p>Pembayaran masih manual lewat admin selama testing, bukan otomatis dari website. Jangan transfer sebelum sepakat harga dan dapat kode QRIS dari admin ya.</p>
           <ol className="manual-steps">
             <li>Juragan &amp; Jagoan sepakat harga di chat.</li>
@@ -456,10 +456,10 @@ export default function App() {
       )}
 
       {tab === 'notif' && (
-        <section className="card"><h2>Notifikasi</h2>{notifications.length ? <><button className="secondary" onClick={()=>{const all=notifications.map(n=>n.text);setReadNotifs(all);localStorage.setItem('readNotifs',JSON.stringify(all))}}>Tandai Semua Dibaca</button>{notifications.map((n, i) => <button key={i} className={`notif-item notif-${n.kind} ${readNotifs.includes(n.text)?'read':'unread'}`} onClick={()=>{const r=[...new Set([...readNotifs,n.text])];setReadNotifs(r);localStorage.setItem('readNotifs',JSON.stringify(r));const g=gigs.find(x=>x.id===n.gigId);if(g){setChatGig(g);setSearch(g.title)}setNotice(n.action);setTab(n.tab);window.scrollTo({top:0,behavior:'smooth'})}}><span className="notif-dot"/>{readNotifs.includes(n.text)?'':'Baru · '}<span><b>{n.text}</b><br/><small>{n.action}</small></span><span className="notif-arrow">›</span></button>)}</> : <p className="muted">Belum ada notifikasi.</p>}</section>
+        <section className="card"><h2>Notifikasi</h2><p className="guide">👉 Klik notifikasi untuk langsung ke tempat yang harus ditindaklanjuti. Warna hijau penawaran, kuning diterima, biru chat, ungu Panggil.</p>{notifications.length ? <><button className="secondary" onClick={()=>{const all=notifications.map(n=>n.text);setReadNotifs(all);localStorage.setItem('readNotifs',JSON.stringify(all))}}>Tandai Semua Dibaca</button>{notifications.map((n, i) => <button key={i} className={`notif-item notif-${n.kind} ${readNotifs.includes(n.text)?'read':'unread'}`} onClick={()=>{const r=[...new Set([...readNotifs,n.text])];setReadNotifs(r);localStorage.setItem('readNotifs',JSON.stringify(r));const g=gigs.find(x=>x.id===n.gigId);if(g){setChatGig(g);setSearch(g.title)}setNotice(n.action);setTab(n.tab);window.scrollTo({top:0,behavior:'smooth'})}}><span className="notif-dot"/>{readNotifs.includes(n.text)?'':'Baru · '}<span><b>{n.text}</b><br/><small>{n.action}</small></span><span className="notif-arrow">›</span></button>)}</> : <p className="muted">Belum ada notifikasi.</p>}</section>
       )}
       {tab === 'admin' && isAdmin && (
-        <section className="card"><h2>Dashboard Admin</h2>
+        <section className="card"><h2>Dashboard Admin</h2><p className="guide">👉 Klik Muat Pembayaran, cek bukti dan nominal unik, lalu ubah status sesuai tahap: Dana Masuk, Selesai, Payout.</p>
           <p className="muted">Khusus akun admin. Cocokkan nominal unik dengan mutasi resmi, bukan screenshot.</p>
           <input placeholder="Cari username, ID, email, nominal" value={adminSearch} onChange={e => setAdminSearch(e.target.value)} /><button onClick={loadAdmin}>Muat Pembayaran</button>
           {adminMsg && <p>{adminMsg}</p>}
@@ -477,13 +477,13 @@ export default function App() {
       )}
 
       {tab === 'akun' && (userEmail ? (
-        <section className="card"><h2>Akun Saya</h2><p>Sedang masuk sebagai <b>{userEmail}</b></p>
+        <section className="card"><h2>Akun Saya</h2><p className="guide">👉 Atur username dan Profil Jagoan di sini. Profil Jagoan yang disimpan akan muncul di tab Panggil.</p><p>Sedang masuk sebagai <b>{userEmail}</b></p>
           {myProfile ? <p>Username <b>@{myProfile.username}</b> · ID <b>19K-{String(myProfile.user_no).padStart(6, '0')}</b></p> : <p className="muted">Buat username biar gampang dicari admin dan pengguna lain.</p>}
           <label>Username</label><p className="muted">3–20 karakter, huruf kecil, angka, underscore (_) atau tanda minus (-). Contoh: admin-andi</p><input value={username} onChange={e => setUsername(e.target.value.toLowerCase())} placeholder="contoh: andi_jakarta" />
           <label>Nama tampilan</label><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Nama kamu" />
           <h3>Profil Jagoan</h3><p className="muted">Isi ini kalau mau muncul di menu Panggil.</p><label>Keahlian utama</label><input value={jagoanForm.headline} onChange={e=>setJagoanForm({...jagoanForm,headline:e.target.value})} placeholder="Fotografer acara"/><label>Skill</label><input value={jagoanForm.skills} onChange={e=>setJagoanForm({...jagoanForm,skills:e.target.value})} placeholder="Fotografi, Video Editing"/><label>Tarif (Rp)</label><input type="number" value={jagoanForm.rate} onChange={e=>setJagoanForm({...jagoanForm,rate:e.target.value})}/><label>Kota</label><input value={jagoanForm.city} onChange={e=>setJagoanForm({...jagoanForm,city:e.target.value})}/><button className="secondary" onClick={saveJagoan}>Simpan Profil Jagoan</button><hr/><button disabled={!username.trim() || (myProfile?.username === username && (myProfile?.display_name ?? '') === displayName)} onClick={saveProfile}>Simpan Profil</button>{' '}<button className="logout-action" onClick={logout}>Keluar</button></section>
       ) : (
-        <section className="card"><h2>Masuk / Daftar</h2><p className="muted">Masuk atau daftar pakai email dan password.</p>
+        <section className="card"><h2>Masuk / Daftar</h2><p className="guide">👉 Belum punya akun? Isi email dan password lalu klik Daftar. Sudah punya? Klik Masuk.</p><p className="muted">Masuk atau daftar pakai email dan password.</p>
           <label>Email</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} />
           <label>Password</label><input type="password" value={password} onChange={e => setPassword(e.target.value)} />
           <div id="turnstile-box" style={{ margin: '12px 0' }}></div>
