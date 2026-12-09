@@ -79,6 +79,7 @@ export default function App() {
   const [panggilMsg, setPanggilMsg] = useState('')
   const [proofFile, setProofFile] = useState<File | null>(null)
   const [createdPayment, setCreatedPayment] = useState<Payment | null>(null)
+  const [myPayments,setMyPayments]=useState<Payment[]>([])
   const [adminPayments, setAdminPayments] = useState<Payment[]>([])
   const [adminMsg, setAdminMsg] = useState('')
   const [notice, setNotice] = useState('')
@@ -120,7 +121,7 @@ export default function App() {
     supabase.from('gigs').select('id,title,category,budget,city,location_type,gig_type,spots,filled,deadline,description,is_business,business_name,created_at').order('created_at', { ascending: false }).then(({ data }) => { if (data?.length) setGigs(data as Gig[]) })
     if (userEmail) supabase.rpc('my_gig_ids').then(({ data }) => { if (data) setMyGigIds(data as string[]) }); else setMyGigIds([])
     supabase.from('worker_profiles').select('*').then(({ data }) => { if (data?.length) setWorkers(data as Worker[]) })
-    supabase.from('bids').select('*').order('created_at', { ascending: true }).then(({ data }) => { if (data) setBids(data as Bid[]) })
+    supabase.from('manual_payments').select('*').order('created_at',{ascending:false}).then(({data})=>{if(data)setMyPayments(data as Payment[])}); supabase.from('bids').select('*').order('created_at', { ascending: true }).then(({ data }) => { if (data) setBids(data as Bid[]) })
     if (userEmail) supabase.rpc('is_admin').then(({ data }) => setIsAdmin(!!data)); else setIsAdmin(false)
     if (userEmail) supabase.rpc('list_user_profiles').then(({ data }) => { if (data) { setProfiles(data as UserProfile[]); const mine = (data as UserProfile[]).find(x => x.email === userEmail); if (mine) { setUsername(mine.username); setDisplayName(mine.display_name ?? '') } } })
     if(userEmail){supabase.rpc('list_jagoan_profiles').then(({data})=>data&&setJagoanProfiles(data as JagoanProfile[]));supabase.rpc('list_call_requests').then(({data})=>data&&setCallRequests(data as CallRequest[]));supabase.rpc('my_wallet').then(({data})=>data&&setWalletData(data[0]))}
@@ -413,14 +414,15 @@ export default function App() {
         <section className="card manual-pay">
           <h2>Bayar Manual</h2><p className="guide">👉 Pilih penawaran yang sudah diterima, transfer nominal unik ke QRIS admin, upload bukti, lalu tunggu admin konfirmasi dana masuk.</p>
           <p>Pembayaran masih manual lewat admin selama testing, bukan otomatis dari website. Jangan transfer sebelum sepakat harga dan dapat kode QRIS dari admin ya.</p>
-          <ol className="manual-steps">
+          <details><summary><b>Lihat 6 langkah pembayaran</b></summary><ol className="manual-steps">
             <li>Juragan &amp; Jagoan sepakat harga di chat.</li>
             <li>Admin kirim kode QRIS admin lewat chat (QRIS tidak dipajang publik).</li>
             <li>Juragan scan QRIS dan bayar tepat nominal unik dari instruksi bayar.</li>
-            <li>Upload bukti bayar di halaman ini.</li>
+            <li>Upload screenshot bukti bayar di sini di halaman ini.</li>
             <li>Admin cek uang masuk dan konfirmasi dana ditahan, Jagoan mulai kerja.</li>
             <li>Selesai, admin transfer 85% ke Jagoan, 15% fee platform.</li>
-          </ol>
+          </ol></details>
+          {myPayments.length>0&&<div><h3>Status Pembayaran Kamu</h3>{myPayments.map(p=><div key={p.id} className="fee-box"><b>{rp(p.transfer_amount??p.nominal)}</b> · {p.status==='pending_admin_confirmation'||p.status==='pending_admin'?'⏳ Menunggu admin cek dana':p.status==='funds_held'?'✅ Dana masuk, Jagoan boleh mulai':p.status==='completed'?'🎉 Kerjaan selesai':p.status==='payout_done'?'💸 Payout terkirim':p.status}<br/><small>Berlaku sampai {p.expires_at?new Date(p.expires_at).toLocaleString('id-ID'):'-'} · Bukti {p.proof_hash?'sudah upload':'belum upload'}</small><br/><button type="button" className="secondary" onClick={()=>{navigator.clipboard?.writeText(String(p.transfer_amount??p.nominal));setNotice('Nominal unik disalin.')}}>Salin Nominal Unik</button></div>)}</div>}
           {!userEmail ? <><p className="muted">Masuk dulu sebagai Juragan buat bayar kerjaan kamu.</p><button onClick={() => setTab('akun')}>Masuk / Daftar</button></> : payableBids.length === 0 ? <p className="muted">Belum ada penawaran diterima di kerjaan kamu. Terima penawaran dulu di Beranda, pembayaran manual cuma bisa dipilih dari penawaran asli yang diterima, nggak bisa isi nama/nominal manual.</p> : (
           <form onSubmit={submitManualPayment}>
             <label>Pilih penawaran yang mau dibayar</label>
@@ -442,11 +444,11 @@ export default function App() {
                 <p>Jagoan terima 85%: <b className="price">{rp(selectedBid.amount - Math.round(selectedBid.amount * FEE))}</b></p>
               </div>
             )}
-            <label>Upload bukti bayar</label>
+            <label>Upload screenshot bukti bayar di sini</label>
             <input type="file" accept="image/*" onChange={onProofChange} />
             {proofName && <p className="muted">Bukti: {proofName}</p>}
             {proofPreview && <img className="proof-preview" src={proofPreview} alt="Preview bukti bayar" />}
-            <button type="submit">Kirim Konfirmasi Pembayaran</button>
+            <button type="submit">Kirim Screenshot ke Admin</button>
           </form>)}
           {manualPayMsg && <p className="manual-success">{manualPayMsg}</p>}
           <p className="muted">Sidik jari bukti bayar dicatat server supaya bukti yang sama nggak bisa dipakai dua kali. Tetap kirim bukti aslinya ke admin lewat chat, admin cek mutasi resmi sesuai nominal unik.</p>
