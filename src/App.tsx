@@ -370,25 +370,16 @@ export default function App() {
       )}
 
       {tab === 'chat' && (
-        <section className="card"><h2>Chat</h2><p className="guide">👉 Pilih kerjaan yang terkait, lalu tulis pesan. Chat hanya untuk Juragan dan Jagoan yang terkait.</p>
-          <label>Pilih kerjaan</label>
-          <select value={chatGig?.id ?? ''} onChange={e => setChatGig(gigs.find(g => g.id === e.target.value) ?? null)}>
-            <option value="">— Pilih kerjaan buat chat —</option>
-            {gigs.filter(g=>myGigIds.includes(g.id)||bids.some(b=>b.gig_id===g.id&&b.bidder===userEmail)).map(g => <option key={g.id} value={g.id}>{g.title}</option>)}
-          </select>
-          {chatGig ? <p><b>{chatGig.title}</b></p> : <p className="muted">Pilih kerjaan di atas, atau di Beranda lalu tekan Chat.</p>}
-          {messages.filter(m => m.gig_id === chatGig?.id).map(m => <div className="chat-msg" key={m.id}><b>{profileLabel(m.sender)}:</b> {m.body}</div>)}
-          <input disabled={!chatGig} placeholder="Tulis pesan…" value={chatText} onChange={e => setChatText(e.target.value)} />
-          <button disabled={!chatGig||!chatText.trim()} onClick={sendChat}>Kirim</button>
+        <section className="card"><h2>Chat</h2><p className="guide">👉 Klik nama kerjaan di bawah untuk membuka chatnya.</p>
+          {gigs.filter(g=>myGigIds.includes(g.id)||bids.some(b=>b.gig_id===g.id&&b.bidder===userEmail)).length===0 ? <><p className="muted">Belum ada chat. Chat muncul setelah kamu pasang kerjaan atau mengajukan penawaran.</p><button onClick={()=>setTab('beranda')}>Lihat Kerjaan di Beranda</button></> : <div className="grid">{gigs.filter(g=>myGigIds.includes(g.id)||bids.some(b=>b.gig_id===g.id&&b.bidder===userEmail)).map(g=><button key={g.id} className={chatGig?.id===g.id?'':'secondary'} onClick={()=>setChatGig(g)}>{g.title}<br/><small>{messages.filter(m=>m.gig_id===g.id).length} pesan</small></button>)}</div>}
+          {chatGig && <><h3>{chatGig.title}</h3>{messages.filter(m=>m.gig_id===chatGig.id).length===0&&<p className="muted">Belum ada pesan. Tulis pesan pertama di bawah.</p>}{messages.filter(m=>m.gig_id===chatGig.id).map(m=><div className="chat-msg" key={m.id}><b>{profileLabel(m.sender)}:</b> {m.body}</div>)}<input placeholder="Tulis pesan…" value={chatText} onChange={e=>setChatText(e.target.value)} /><button disabled={!chatText.trim()} onClick={sendChat}>Kirim Pesan</button></>}
         </section>
       )}
 
       {tab === 'gigsaya' && (!userEmail ? loginGate : (
-        <section className="card"><h2>Kerjaan Saya</h2><p className="guide">👉 Di sini lihat kerjaan yang kamu pasang, kerjaan yang kamu ambil, dan undangan Panggil yang perlu diterima/ditolak.</p>
-          <p className="muted">Kerjaan yang kamu pasang: {myGigs.length} · Penawaran masuk: {bids.filter(b => myGigIds.includes(b.gig_id)).length}</p>
-          {myGigs.map(g => <div key={g.id} className="gig"><h3>{g.title}</h3><p className="price">{rp(g.budget)}</p><p className="muted">{g.city} · {g.gig_type} {g.gig_type === 'Multi Spot' ? `${g.filled}/${g.spots} spot` : ''}</p></div>)}
-          <h3>Kerjaan yang Kamu Ambil</h3>{gigs.filter(g=>bids.some(b=>b.gig_id===g.id&&b.bidder===userEmail)).map(g=><div key={g.id} className="gig"><h3>{g.title}</h3><p className="muted">{bids.find(b=>b.gig_id===g.id&&b.bidder===userEmail)?.status}</p></div>)}{myGigs.length === 0 && <p className="muted">Belum ada kerjaan yang kamu pasang. Pasang kerjaan di tab Pasang Kerjaan.</p>}
-          <h3>Dashboard Bisnis</h3><p className="muted">Kerjaan bisnis kamu: {myGigs.filter(g => g.is_business).length} · Total budget bisnis kamu: {rp(myGigs.filter(g => g.is_business).reduce((s, g) => s + g.budget * g.spots, 0))}</p>
+        <section className="card"><h2>Kerjaan Saya</h2>
+          <h3>1. Kerjaan yang Kamu Pasang</h3>{myGigs.length===0?<><p className="muted">Belum ada.</p><button onClick={()=>setTab('pasang')}>Pasang Kerjaan</button></>:myGigs.map(g=><div key={g.id} className="gig"><h3>{g.title}</h3><p className="price">{rp(g.budget)}</p><p className="muted">{bids.filter(b=>b.gig_id===g.id).length} penawaran masuk</p></div>)}
+          <h3>2. Penawaran yang Kamu Kirim</h3>{gigs.filter(g=>bids.some(b=>b.gig_id===g.id&&b.bidder===userEmail)).length===0?<p className="muted">Belum ada.</p>:gigs.filter(g=>bids.some(b=>b.gig_id===g.id&&b.bidder===userEmail)).map(g=><div key={g.id} className="gig"><h3>{g.title}</h3><p><span className="badge">{bids.find(b=>b.gig_id===g.id&&b.bidder===userEmail)?.status==='accepted'?'Diterima — tunggu Juragan bayar':'Menunggu Juragan menerima'}</span></p></div>)}
         </section>
       ))}
 
