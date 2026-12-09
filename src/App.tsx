@@ -41,7 +41,7 @@ export const SEED_WORKERS: Worker[] = [
   { id: 'w7', name: 'Dodi', headline: 'Tukang serabutan & bantu pindahan', skills: ['Fisik', 'Bantu Harian'], rate: 100000, rating: 4.6, completed: 31, portfolio: 'Pindahan, rakit furnitur, bersih-bersih.' },
 ]
 
-const rp = (n: number) => 'Rp' + n.toLocaleString('id-ID')
+const rp = (n: number) => 'Rp' + Number(n||0).toLocaleString('id-ID')
 const TURNSTILE_SITE_KEY = '0x4AAAAAAGmBQKe8T-hUJadU'
 const MIN_PRICE: Record<string, number> = { 'Online & Digital': 25000, 'Antre & Titip': 25000 }
 
@@ -130,7 +130,7 @@ export default function App() {
     supabase.from('messages').select('*').order('created_at', { ascending: true }).then(({ data }) => { if (data) setMessages(data as ChatMsg[]) })
   }, [userEmail])
 
-  const profileLabel = (email: string) => { const p = profiles.find(x => x.email === email); return p ? `@${p.username}` : '@'+email.split('@')[0] }
+  const profileLabel = (email: string) => { if(!email)return '@-'; const p = profiles.find(x => x.email === email); return p ? `@${p.username}` : '@'+email.split('@')[0] }
   const notifications = [...bids.filter(b => myGigIds.includes(b.gig_id)).map(b => ({text:`Penawaran masuk ${rp(b.amount)} dari ${profileLabel(b.bidder)} untuk ${gigs.find(g=>g.id===b.gig_id)?.title ?? ''}`,kind:'offer',action:'Klik untuk lihat penawaran, lalu terima atau abaikan',tab:'beranda' as const,gigId:b.gig_id})), ...bids.filter(b => b.bidder === userEmail && b.status === 'accepted').map(b => ({text:`Penawaran kamu diterima untuk kerjaan ${gigs.find(g => g.id === b.gig_id)?.title ?? ''}`,kind:'accepted',action:'Klik untuk lihat kerjaan, tunggu Juragan bayar ke admin sebelum mulai',tab:'gigsaya' as const,gigId:b.gig_id})), ...messages.filter(m => m.sender !== userEmail).map(m => ({text:`Chat baru ${gigs.find(g=>g.id===m.gig_id)?.title ?? ''} dari ${profileLabel(m.sender)}: ${m.body.slice(0, 60)}`,kind:'chat',action:'Klik untuk balas chat',tab:'chat' as const,gigId:m.gig_id})), ...callRequests.map(c=>({text:`Undangan Panggil ${c.title} · ${c.status} · ${profileLabel(c.client_email)} ke ${profileLabel(c.worker_email)}`,kind:'call',action:'Klik untuk terima atau tolak undangan',tab:'gigsaya' as const,gigId:''}))]
   const myProfile = profiles.find(p => p.email === userEmail)
   const myGigs = gigs.filter(g => myGigIds.includes(g.id) || (!!userEmail && g.poster_email === userEmail))
