@@ -100,6 +100,7 @@ export default function App() {
   const [visibleCount,setVisibleCount]=useState(12)
   const [readNotifs,setReadNotifs]=useState<string[]>(() => JSON.parse(localStorage.getItem('readNotifs') || '[]'))
 
+  useEffect(()=>{if(tab==='admin'&&isAdmin)loadAdmin()},[tab,isAdmin])
   useEffect(()=>{const t=setInterval(()=>{if(document.visibilityState==='visible'&&userEmail)location.reload()},60000);return()=>clearInterval(t)},[userEmail])
   useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),5000);return()=>clearTimeout(t)},[notice])
   useEffect(() => {
@@ -454,9 +455,9 @@ export default function App() {
         <section className="card"><h2>Notifikasi</h2><p className="guide">👉 Klik notifikasi untuk langsung ke tempat yang harus ditindaklanjuti. Warna hijau penawaran, kuning diterima, biru chat, ungu Panggil.</p>{notifications.length ? <><button className="secondary" onClick={()=>{const all=notifications.map(n=>n.text);setReadNotifs(all);localStorage.setItem('readNotifs',JSON.stringify(all))}}>Tandai Semua Dibaca</button>{notifications.map((n, i) => <button key={i} className={`notif-item notif-${n.kind} ${readNotifs.includes(n.text)?'read':'unread'}`} onClick={()=>{const r=[...new Set([...readNotifs,n.text])];setReadNotifs(r);localStorage.setItem('readNotifs',JSON.stringify(r));const g=gigs.find(x=>x.id===n.gigId);if(g){setChatGig(g);setSearch(g.title)}setNotice(n.action);setTab(n.tab);window.scrollTo({top:0,behavior:'smooth'})}}><span className="notif-dot"/>{readNotifs.includes(n.text)?'':'Baru · '}<span><b>{n.text}</b><br/><small>{n.action}</small></span><span className="notif-arrow">›</span></button>)}</> : <p className="muted">Belum ada notifikasi.</p>}</section>
       )}
       {tab === 'admin' && isAdmin && (
-        <section className="card"><h2>Dashboard Admin</h2><p className="guide">👉 Klik Muat Pembayaran, cek bukti dan nominal unik, lalu ubah status sesuai tahap: Dana Masuk, Selesai, Payout.</p>
+        <section className="card"><h2>Dashboard Admin</h2><p className="guide">👉 Data muncul otomatis. Cek bukti dan nominal unik, lalu ubah status sesuai tahap: Dana Masuk, Selesai, Payout.</p>
           <p className="muted">Khusus akun admin. Cocokkan nominal unik dengan mutasi resmi, bukan screenshot.</p>
-          <input placeholder="Cari username, ID, email, nominal" value={adminSearch} onChange={e => setAdminSearch(e.target.value)} /><button onClick={loadAdmin}>Muat Pembayaran</button>
+          <input placeholder="Cari username, ID, email, nominal" value={adminSearch} onChange={e => setAdminSearch(e.target.value)} /><button className="secondary" onClick={loadAdmin}>Refresh</button>
           {adminMsg && <p>{adminMsg}</p>}
           <h3>Alur Transaksi</h3>
           <div className="toolbar">{['Semua','Penawaran','Deal','Menunggu Bayar','Dana Masuk','Selesai','Payout'].map(stage => <button key={stage} className={adminStage === stage ? '' : 'secondary'} onClick={() => setAdminStage(stage)}>{stage}</button>)}</div>
