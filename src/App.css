@@ -92,3 +92,5 @@ nav.bottom{background:#fff;border:1px solid #e7dfd2;border-radius:18px;box-shado
 
 img.user-avatar,img.avatar{object-fit:cover}
 .detail-list p:nth-child(1){background:#eef6f0}.detail-list p:nth-child(1) b{color:#1a6b4a}.detail-list p:nth-child(2){background:#eef3f8}.detail-list p:nth-child(2) b{color:#315b7d}.detail-list p:nth-child(3){background:#fdf6df}.detail-list p:nth-child(3) b{color:#7a5b00}.detail-list p:nth-child(4){background:#f3eef8}.detail-list p:nth-child(4) b{color:#5b477d}.detail-list p:nth-child(5){background:#eaf7f3}.detail-list p:nth-child(5) b{color:#14705c}.detail-list p:nth-child(6){background:#fdf0ec}.detail-list p:nth-child(6) b{color:#8a4a35}
+
+main{padding-bottom:150px!important}
