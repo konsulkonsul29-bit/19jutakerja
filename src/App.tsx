@@ -57,6 +57,7 @@ export default function App() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [otpCode,setOtpCode]=useState('')
+  const [otpSent,setOtpSent]=useState(false)
   const [authMsg, setAuthMsg] = useState('')
   const [captchaToken, setCaptchaToken] = useState('')
   const [search, setSearch] = useState('')
@@ -473,13 +474,12 @@ export default function App() {
           <label>Nama tampilan</label><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Nama kamu" />
           <h3>Profil Jagoan</h3><p className="muted">Isi ini kalau mau muncul di menu Panggil.</p><label>Keahlian utama</label><input value={jagoanForm.headline} onChange={e=>setJagoanForm({...jagoanForm,headline:e.target.value})} placeholder="Fotografer acara"/><label>Skill</label><input value={jagoanForm.skills} onChange={e=>setJagoanForm({...jagoanForm,skills:e.target.value})} placeholder="Fotografi, Video Editing"/><label>Tarif (Rp)</label><input type="number" value={jagoanForm.rate} onChange={e=>setJagoanForm({...jagoanForm,rate:e.target.value})}/><label>Kota</label><input value={jagoanForm.city} onChange={e=>setJagoanForm({...jagoanForm,city:e.target.value})}/><button className="secondary" onClick={saveJagoan}>Simpan Profil Jagoan</button><hr/><button disabled={!username.trim() || (myProfile?.username === username && (myProfile?.display_name ?? '') === displayName)} onClick={saveProfile}>Simpan Profil</button>{' '}<button className="logout-action" onClick={logout}>Keluar</button></section>
       ) : (
-        <section className="card"><h2>Masuk / Daftar</h2><p className="guide">👉 Belum punya akun? Isi email dan password lalu klik Daftar. Sudah punya? Klik Masuk.</p><button className="secondary" disabled>Masuk dengan Google — belum aktif</button><p className="muted">atau pakai email dan password</p>
-          <label>Email</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} />
-          <label>Password</label><input type="password" value={password} onChange={e => setPassword(e.target.value)} />
+        <section className="card"><h2>Masuk</h2><p className="guide">👉 Isi email, klik Kirim Kode, lalu masukkan kode 8 digit dari email. Nggak perlu password.</p>
+          <label>Email</label><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="email kamu" />
           <div id="turnstile-box" style={{ margin: '12px 0' }}></div>
-          <button onClick={() => handleAuth('login')}>Masuk</button>{' '}
-          <button className="secondary" onClick={() => handleAuth('register')}>Daftar</button>
-          <hr/><p className="muted">Tanpa password: isi email di atas, kirim kode, lalu masukkan kode dari email.</p><button className="secondary" onClick={async()=>{if(!supabase||!email)return setAuthMsg('Isi email dulu ya.');if(!captchaToken)return setAuthMsg('Tunggu verifikasi selesai dulu ya.');const {error}=await supabase.auth.signInWithOtp({email,options:{captchaToken,emailRedirectTo:window.location.origin}});setAuthMsg(error?'Gagal kirim kode: '+error.message:'Kode/link masuk sudah dikirim ke email. Cek Spam/Promosi juga ya.')}}>Kirim Kode ke Email</button><label>Kode dari email</label><input value={otpCode} onChange={e=>setOtpCode(e.target.value)} placeholder="8 digit"/><button className="secondary" onClick={async()=>{if(!supabase)return;const {error}=await supabase.auth.verifyOtp({email,token:otpCode,type:'email'});if(error)setAuthMsg('Kode salah atau sudah kedaluwarsa. Minta kode baru ya.');else{setNotice('Berhasil masuk.');setTab('beranda')}}}>Masuk Pakai Kode</button>{authMsg && <p>{authMsg}</p>}
+          {!otpSent ? <button onClick={async()=>{if(!supabase||!email)return setAuthMsg('Isi email dulu ya.');if(!captchaToken)return setAuthMsg('Centang verifikasi dulu ya.');setAuthMsg('Mengirim kode…');const {error}=await supabase.auth.signInWithOtp({email,options:{captchaToken,emailRedirectTo:window.location.origin}});if(error)setAuthMsg('Gagal kirim kode: '+error.message);else{setOtpSent(true);setAuthMsg('Kode sudah dikirim ke '+email+'. Cek Spam/Promosi juga ya.')}}}>Kirim Kode ke Email</button> : <div className="detail-list"><p><b>Kode dikirim ke</b><span>{email}</span></p><label>Masukkan kode 8 digit</label><input autoFocus inputMode="numeric" value={otpCode} onChange={e=>setOtpCode(e.target.value.replace(/\D/g,'').slice(0,8))} placeholder="8 digit" /><button onClick={async()=>{if(!supabase)return;const {error}=await supabase.auth.verifyOtp({email,token:otpCode,type:'email'});if(error)setAuthMsg('Kode salah atau sudah kedaluwarsa. Minta kode baru ya.');else{setNotice('Berhasil masuk.');setTab('beranda')}}}>Masuk</button>{' '}<button className="secondary" onClick={()=>{setOtpSent(false);setOtpCode('');setAuthMsg('')}}>Ganti Email / Kirim Ulang</button></div>}
+          {authMsg && <p>{authMsg}</p>}
+          <hr/><details><summary>Masuk pakai password</summary><label>Password</label><input type="password" value={password} onChange={e => setPassword(e.target.value)} /><button onClick={() => handleAuth('login')}>Masuk</button>{' '}<button className="secondary" onClick={() => handleAuth('register')}>Daftar</button></details>
           </section>
       ))}
 
