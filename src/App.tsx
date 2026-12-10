@@ -149,7 +149,7 @@ export default function App() {
   const selectedGig = selectedBid ? gigs.find(g => g.id === selectedBid.gig_id) : undefined
   const filtered = useMemo(() => {
     let list = gigs.filter(g =>
-      (category === 'Semua' || g.category === category) &&
+      !g.title.toUpperCase().includes('CONTOH TRANSAKSI ADMIN') && (category === 'Semua' || g.category === category) &&
       (gigType === 'Semua' || g.gig_type === gigType) &&
       (locType === 'Semua' || g.location_type === locType) &&
       (g.title + g.description + g.city).toLowerCase().includes(search.toLowerCase()))
